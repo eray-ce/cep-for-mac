@@ -1,0 +1,672 @@
+import AppKit
+import Carbon.HIToolbox
+import QuartzCore
+import SwiftUI
+
+/// Dock Pinler kutucuğunun genişleme durumunu SwiftUI ile paylaşır.
+final class DockPinsState: ObservableObject {
+    @Published var isExpanded: Bool = false
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    private var statusItem: NSStatusItem?
+    private var panel: FloatingPanel?
+    private var dockPanel: FloatingPanel?
+    private var dockPinsPanel: FloatingPanel?
+    private let dockPinsState = DockPinsState()
+
+    private var accessibilityMenuItem: NSMenuItem?
+    private var hotCornerMenuItem: NSMenuItem?
+    private var snippetsMenuItem: NSMenuItem?
+    private var launchAtLoginMenuItem: NSMenuItem?
+
+    private let hotCornerMonitor = HotCornerMonitor()
+    private var outsideClickMonitor: Any?
+
+    // Dock barı + sağ Pinler kutucuğu hover/otomatik kapanma durumu
+    private var dockHoverTimer: Timer?
+    private var dockOpenedAt: Date?
+    private var dockMouseEntered = false
+    private var dockMouseLeftAt: Date?
+    private var isDockAnimatingOut = false
+    private var dockPinsCollapsedFrame: NSRect = .zero
+    private var dockPinsExpandedFrame: NSRect = .zero
+
+    // Sürükle-bırak sırasında panelleri görünmez ve tıklama-geçirgen yapıp bırakınca kapatan izleyici
+    private var dragReleaseTimer: Timer?
+    private var isDragGhostActive = false
+
+    private(set) var previousApplication: NSRunningApplication?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let store = ClipboardStore.shared
+        store.onPinHotKeysChanged = { [weak self] in
+            self?.syncPinGlobalHotKeys()
+        }
+
+        setupStatusBar()
+        setupPanel()
+        setupDockPanels()
+        registerMainHotKey()
+        syncPinGlobalHotKeys()
+        setupHotCorner()
+        setupSnippets()
+        setupOutsideClickMonitor()
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            self?.showMainPanel()
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        HotKeyManager.shared.unregisterAll()
+        hotCornerMonitor.stop()
+        SnippetExpander.shared.stop()
+        dockHoverTimer?.invalidate()
+        dragReleaseTimer?.invalidate()
+        if let monitor = outsideClickMonitor {
+            NSEvent.removeMonitor(monitor)
+        }
+    }
+
+    // MARK: - Menü Bar
+    private func setupStatusBar() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        if let button = item.button {
+            if let menuIconURL = Bundle.main.url(forResource: "MenuBarLogo", withExtension: "png"),
+               let customImage = NSImage(contentsOf: menuIconURL) {
+                customImage.size = NSSize(width: 18, height: 18)
+                customImage.isTemplate = true
+                button.image = customImage
+            } else {
+                let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
+                let image = NSImage(systemSymbolName: "tray.full.fill", accessibilityDescription: "CEpim")?
+                    .withSymbolConfiguration(config)
+                image?.isTemplate = true
+                button.image = image
+            }
+            button.toolTip = "CEpim (⌃I)"
+        }
+
+        let menu = NSMenu()
+
+        let toggleItem = NSMenuItem(title: "CEpim'i Aç / Kapat", action: #selector(togglePanelAction), keyEquivalent: "i")
+        toggleItem.keyEquivalentModifierMask = [.control]
+        toggleItem.target = self
+        menu.addItem(toggleItem)
+
+        let cornerItem = NSMenuItem(title: "Sol Alt Köşe Dock Barı", action: #selector(toggleHotCornerAction), keyEquivalent: "")
+        cornerItem.target = self
+        cornerItem.state = hotCornerMonitor.isEnabled ? .on : .off
+        self.hotCornerMenuItem = cornerItem
+        menu.addItem(cornerItem)
+
+        let snpItem = NSMenuItem(title: "Snippets Otomatik Genişletme", action: #selector(toggleSnippetsAction), keyEquivalent: "")
+        snpItem.target = self
+        snpItem.state = SnippetExpander.shared.isEnabled ? .on : .off
+        self.snippetsMenuItem = snpItem
+        menu.addItem(snpItem)
+
+        let loginItem = NSMenuItem(title: "Mac Açılışında Başlat", action: #selector(toggleLaunchAtLoginAction), keyEquivalent: "")
+        loginItem.target = self
+        loginItem.state = LaunchAtLoginManager.shared.isEnabled ? .on : .off
+        self.launchAtLoginMenuItem = loginItem
+        menu.addItem(loginItem)
+
+        menu.addItem(.separator())
+
+        let accItem = NSMenuItem(title: accessibilityStatusTitle(), action: #selector(requestAccessibilityAction), keyEquivalent: "")
+        accItem.target = self
+        self.accessibilityMenuItem = accItem
+        menu.addItem(accItem)
+
+        let clearItem = NSMenuItem(title: "Geçmişi Temizle (Pinler Korunur)", action: #selector(clearHistoryAction), keyEquivalent: "")
+        clearItem.target = self
+        menu.addItem(clearItem)
+
+        menu.addItem(.separator())
+
+        let quitItem = NSMenuItem(title: "CEpim'den Çık", action: #selector(quitAction), keyEquivalent: "q")
+        quitItem.target = self
+        menu.addItem(quitItem)
+
+        menu.delegate = self
+        item.menu = menu
+        self.statusItem = item
+    }
+
+    private func accessibilityStatusTitle() -> String {
+        AccessibilityManager.shared.refresh()
+        return AccessibilityManager.shared.isTrusted
+            ? "Erişilebilirlik İzni: Aktif ✓"
+            : "Erişilebilirlik İzni Ver..."
+    }
+
+    // MARK: - Ana 3 Sütunlu Yüzen Pencere (Ctrl + I)
+    private func setupPanel() {
+        let rect = NSRect(x: 0, y: 0, width: CETheme.windowWidth, height: CETheme.windowHeight)
+        let floatingPanel = FloatingPanel(contentRect: rect)
+        floatingPanel.delegate = self
+
+        floatingPanel.isModalOpen = {
+            ClipboardStore.shared.activeModal != nil
+        }
+        floatingPanel.onEscape = { [weak self] in
+            if ClipboardStore.shared.activeModal != nil {
+                ClipboardStore.shared.activeModal = nil
+            } else {
+                self?.hideMainPanel()
+            }
+        }
+        floatingPanel.onReturn = { [weak self] in
+            guard let self = self, let item = ClipboardStore.shared.selectedItem else { return }
+            self.executeItem(item)
+        }
+        floatingPanel.onCommandCopy = { [weak self] in
+            guard let self = self, let item = ClipboardStore.shared.selectedItem else { return }
+            ClipboardStore.shared.copyOnlyToClipboard(item) {
+                self.hideMainPanel()
+            }
+        }
+        floatingPanel.onArrowVertical = { delta in
+            ClipboardStore.shared.moveSelection(delta: delta)
+        }
+        floatingPanel.onSwitchSection = { delta in
+            ClipboardStore.shared.switchColumn(delta: delta)
+        }
+        floatingPanel.onPinHotkey = { [weak self] index in
+            guard let self = self else { return }
+            let pins = ClipboardStore.shared.pinnedItems
+            guard index >= 0 && index < pins.count else { return }
+            self.executeItem(pins[index])
+        }
+
+        let rootView = MainPanelView(
+            store: ClipboardStore.shared,
+            accessibility: AccessibilityManager.shared,
+            onPaste: { [weak self] item in
+                self?.executeItem(item)
+            },
+            onDragStart: { [weak self] in
+                self?.beginDragGhostHide()
+            },
+            onClose: { [weak self] in
+                self?.hideMainPanel()
+            }
+        )
+
+        let hosting = NSHostingView(rootView: rootView)
+        hosting.frame = rect
+        floatingPanel.contentView = hosting
+        self.panel = floatingPanel
+    }
+
+    // MARK: - Alttan Açılan Dock Barı + Sağ Büyüyen Pinler Kutucuğu
+    private func setupDockPanels() {
+        let barRect = NSRect(x: 0, y: 0, width: 1000, height: 140)
+        let barPanel = FloatingPanel(contentRect: barRect)
+        barPanel.isMovableByWindowBackground = false
+        barPanel.onEscape = { [weak self] in
+            self?.hideDockPanels(animated: true)
+        }
+
+        let dockView = DockBarView(
+            store: ClipboardStore.shared,
+            onPaste: { [weak self] item in
+                self?.executeItem(item)
+            },
+            onDragStart: { [weak self] in
+                self?.beginDragGhostHide()
+            },
+            onOpenFullPanel: { [weak self] in
+                self?.hideDockPanels(animated: false)
+                self?.showMainPanel()
+            }
+        )
+        let barHosting = NSHostingView(rootView: dockView)
+        barHosting.frame = barRect
+        barPanel.contentView = barHosting
+        self.dockPanel = barPanel
+
+        let pinsRect = NSRect(x: 0, y: 0, width: 244, height: 140)
+        let pinsPanel = FloatingPanel(contentRect: pinsRect)
+        pinsPanel.isMovableByWindowBackground = false
+        pinsPanel.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
+        pinsPanel.onEscape = { [weak self] in
+            self?.hideDockPanels(animated: true)
+        }
+
+        let pinsWrapper = DockPinsWrapperView(
+            store: ClipboardStore.shared,
+            pinsState: dockPinsState,
+            onPaste: { [weak self] item in
+                self?.executeItem(item)
+            },
+            onDragStart: { [weak self] in
+                self?.beginDragGhostHide()
+            }
+        )
+        let pinsHosting = NSHostingView(rootView: pinsWrapper)
+        pinsHosting.frame = pinsRect
+        pinsPanel.contentView = pinsHosting
+        self.dockPinsPanel = pinsPanel
+    }
+
+    // MARK: - Global Kısayollar (Ctrl+I + Pinlere Özel Kısayollar) & Snippets
+    private func registerMainHotKey() {
+        HotKeyManager.shared.register(
+            id: HotKeyManager.mainToggleID,
+            keyCode: UInt32(kVK_ANSI_I),
+            modifiers: UInt32(controlKey)
+        ) { [weak self] in
+            self?.toggleMainPanel()
+        }
+    }
+
+    private func syncPinGlobalHotKeys() {
+        HotKeyManager.shared.unregisterAllPinHotKeys()
+        let shortcutPins = ClipboardStore.shared.allPinnedWithGlobalShortcut
+        for (offset, item) in shortcutPins.enumerated() {
+            guard let code = item.shortcutKeyCode, let mods = item.shortcutModifiers else { continue }
+            let id = HotKeyManager.pinBaseID + UInt32(offset)
+            HotKeyManager.shared.register(
+                id: id,
+                keyCode: UInt32(code),
+                modifiers: UInt32(mods)
+            ) { [weak self] in
+                self?.hideMainPanel()
+                self?.hideDockPanels(animated: false)
+                PasteManager.shared.executeFromGlobalHotKey(item, store: ClipboardStore.shared)
+            }
+        }
+    }
+
+    private func setupSnippets() {
+        SnippetExpander.shared.snippetsProvider = {
+            ClipboardStore.shared.snippets
+        }
+        SnippetExpander.shared.start()
+    }
+
+    private func setupHotCorner() {
+        hotCornerMonitor.isPanelVisible = { [weak self] in
+            guard let self = self else { return false }
+            if self.isDragGhostActive { return true }
+            return (self.dockPanel?.isVisible ?? false)
+                || (self.dockPinsPanel?.isVisible ?? false)
+                || (self.panel?.isVisible ?? false)
+        }
+        hotCornerMonitor.onTrigger = { [weak self] in
+            self?.showDockPanels()
+        }
+        hotCornerMonitor.start()
+    }
+
+    private func setupOutsideClickMonitor() {
+        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            guard let self = self, !self.isDragGhostActive else { return }
+            let clickLocation = NSEvent.mouseLocation
+
+            if let panel = self.panel, panel.isVisible, !panel.frame.contains(clickLocation) {
+                self.hideMainPanel()
+            }
+
+            let inDock = self.dockPanel?.frame.contains(clickLocation) ?? false
+            let inPins = self.dockPinsPanel?.frame.contains(clickLocation) ?? false
+            if ((self.dockPanel?.isVisible ?? false) || (self.dockPinsPanel?.isVisible ?? false)) && !inDock && !inPins {
+                self.hideDockPanels(animated: true)
+            }
+        }
+    }
+
+    // MARK: - Sürükleme Başlayınca Tüm Panelleri Görünmez ve Tıklama-Geçirgen Yap (Drop Altındaki Alana İşlesin!)
+    func beginDragGhostHide() {
+        guard !isDragGhostActive else { return }
+        isDragGhostActive = true
+        dockHoverTimer?.invalidate()
+        dockHoverTimer = nil
+
+        // 60ms sonra (AppKit NSDraggingSession oturduktan hemen sonra) panelleri tamamen saydam ve geçirgen yap
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
+            guard let self = self, self.isDragGhostActive else { return }
+
+            let activePanels: [FloatingPanel] = [self.panel, self.dockPanel, self.dockPinsPanel]
+                .compactMap { $0 }
+                .filter { $0.isVisible }
+
+            for p in activePanels {
+                p.ignoresMouseEvents = true
+            }
+
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.12
+                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                for p in activePanels {
+                    p.animator().alphaValue = 0.0
+                }
+            }
+
+            self.watchDragCompletion()
+        }
+    }
+
+    private func watchDragCompletion() {
+        dragReleaseTimer?.invalidate()
+        let startedAt = Date()
+
+        dragReleaseTimer = Timer.scheduledTimer(withTimeInterval: 0.06, repeats: true) { [weak self] timer in
+            guard let self = self else {
+                timer.invalidate()
+                return
+            }
+
+            let mouseStillDown = (NSEvent.pressedMouseButtons != 0)
+            let timedOut = Date().timeIntervalSince(startedAt) > 15.0
+
+            if !mouseStillDown || timedOut {
+                timer.invalidate()
+                self.dragReleaseTimer = nil
+                self.finishDragGhostHide()
+            }
+        }
+    }
+
+    private func finishDragGhostHide() {
+        for p in [panel, dockPanel, dockPinsPanel].compactMap({ $0 }) {
+            p.orderOut(nil)
+            p.ignoresMouseEvents = false
+            p.alphaValue = 1.0
+        }
+        dockPinsState.isExpanded = false
+        isDockAnimatingOut = false
+        isDragGhostActive = false
+    }
+
+    // MARK: - Öğe Çalıştırma (Yapıştır veya Quicklink Aç)
+    private func executeItem(_ item: ClipboardItem) {
+        PasteManager.shared.executeItem(
+            item,
+            store: ClipboardStore.shared,
+            previousApp: previousApplication
+        ) { [weak self] in
+            self?.hideMainPanel()
+            self?.hideDockPanels(animated: false)
+        }
+    }
+
+    // MARK: - Ana Pencere Göster / Gizle
+    func toggleMainPanel() {
+        guard let panel = panel else { return }
+        if panel.isVisible && !isDragGhostActive {
+            hideMainPanel()
+        } else {
+            hideDockPanels(animated: false)
+            showMainPanel()
+        }
+    }
+
+    func showMainPanel() {
+        guard let panel = panel else { return }
+        isDragGhostActive = false
+
+        captureFrontmostApp()
+        AccessibilityManager.shared.refresh()
+        ClipboardStore.shared.selectMostRecentOnOpen()
+
+        let mouseLocation = NSEvent.mouseLocation
+        let activeScreen = NSScreen.screens.first { NSMouseInRect(mouseLocation, $0.frame, false) } ?? NSScreen.main
+        guard let visibleFrame = activeScreen?.visibleFrame else { return }
+
+        let x = round(visibleFrame.midX - (panel.frame.width / 2))
+        let y = round(visibleFrame.midY - (panel.frame.height / 2) + 20)
+        panel.ignoresMouseEvents = false
+        panel.alphaValue = 1.0
+        panel.setFrameOrigin(NSPoint(x: x, y: y))
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    func hideMainPanel() {
+        guard let panel = panel, panel.isVisible else { return }
+        ClipboardStore.shared.activeModal = nil
+        panel.ignoresMouseEvents = false
+        panel.orderOut(nil)
+    }
+
+    // MARK: - Dock Barı + Sağdaki Ayrı Pinler Kutucuğu Göster / Gizle / Büyüt
+    func showDockPanels() {
+        guard let dock = dockPanel, let pinsPanel = dockPinsPanel else { return }
+        isDragGhostActive = false
+        hideMainPanel()
+        captureFrontmostApp()
+
+        let mouseLocation = NSEvent.mouseLocation
+        let activeScreen = NSScreen.screens.first { NSMouseInRect(mouseLocation, $0.frame, false) } ?? NSScreen.main
+        guard let visibleFrame = activeScreen?.visibleFrame else { return }
+
+        let margin: CGFloat = 14
+        let gap: CGFloat = 10
+        let barHeight: CGFloat = 140
+        let pinsCollapsedWidth: CGFloat = 244
+        let pinsExpandedWidth: CGFloat = min(540, visibleFrame.width - 60)
+        let pinsExpandedHeight: CGFloat = min(430, visibleFrame.height - 90)
+
+        let totalAvail = visibleFrame.width - (margin * 2) - gap
+        let leftBarWidth = max(480, min(totalAvail - pinsCollapsedWidth, 1180))
+
+        let leftX = round(visibleFrame.minX + margin)
+        let finalY = round(visibleFrame.minY + 10)
+        let startY = round(visibleFrame.minY - barHeight - 10)
+
+        let pinsX = round(visibleFrame.maxX - margin - pinsCollapsedWidth)
+        let pinsExpandedX = round(visibleFrame.maxX - margin - pinsExpandedWidth)
+
+        let leftStartFrame = NSRect(x: leftX, y: startY, width: leftBarWidth, height: barHeight)
+        let leftFinalFrame = NSRect(x: leftX, y: finalY, width: leftBarWidth, height: barHeight)
+
+        let pinsStartFrame = NSRect(x: pinsX, y: startY, width: pinsCollapsedWidth, height: barHeight)
+        dockPinsCollapsedFrame = NSRect(x: pinsX, y: finalY, width: pinsCollapsedWidth, height: barHeight)
+        dockPinsExpandedFrame = NSRect(x: pinsExpandedX, y: finalY, width: pinsExpandedWidth, height: pinsExpandedHeight)
+
+        isDockAnimatingOut = false
+        dockPinsState.isExpanded = false
+        dockOpenedAt = Date()
+        dockMouseEntered = false
+        dockMouseLeftAt = nil
+
+        dock.ignoresMouseEvents = false
+        dock.alphaValue = 0.0
+        dock.setFrame(leftStartFrame, display: true)
+        dock.orderFrontRegardless()
+
+        pinsPanel.ignoresMouseEvents = false
+        pinsPanel.alphaValue = 0.0
+        pinsPanel.setFrame(pinsStartFrame, display: true)
+        pinsPanel.orderFrontRegardless()
+
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.20
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            dock.animator().setFrame(leftFinalFrame, display: true)
+            dock.animator().alphaValue = 1.0
+            pinsPanel.animator().setFrame(self.dockPinsCollapsedFrame, display: true)
+            pinsPanel.animator().alphaValue = 1.0
+        }
+
+        startDockHoverWatch()
+    }
+
+    func hideDockPanels(animated: Bool) {
+        dockHoverTimer?.invalidate()
+        dockHoverTimer = nil
+
+        let dock = dockPanel
+        let pinsPanel = dockPinsPanel
+        let anyVisible = (dock?.isVisible ?? false) || (pinsPanel?.isVisible ?? false)
+        guard anyVisible else { return }
+
+        if !animated {
+            isDockAnimatingOut = false
+            dockPinsState.isExpanded = false
+            dock?.ignoresMouseEvents = false
+            pinsPanel?.ignoresMouseEvents = false
+            dock?.orderOut(nil)
+            pinsPanel?.orderOut(nil)
+            return
+        }
+
+        guard !isDockAnimatingOut else { return }
+        isDockAnimatingOut = true
+        dockPinsState.isExpanded = false
+
+        var leftEnd = dock?.frame ?? .zero
+        leftEnd.origin.y -= (leftEnd.height + 24)
+
+        var pinsEnd = dockPinsCollapsedFrame
+        pinsEnd.origin.y -= (pinsEnd.height + 24)
+
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.18
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            dock?.animator().setFrame(leftEnd, display: true)
+            dock?.animator().alphaValue = 0.0
+            pinsPanel?.animator().setFrame(pinsEnd, display: true)
+            pinsPanel?.animator().alphaValue = 0.0
+        }, completionHandler: { [weak self, weak dock, weak pinsPanel] in
+            if self?.isDockAnimatingOut == true {
+                dock?.orderOut(nil)
+                pinsPanel?.orderOut(nil)
+                self?.isDockAnimatingOut = false
+            }
+        })
+    }
+
+    private func setDockPinsExpanded(_ expand: Bool) {
+        guard dockPinsState.isExpanded != expand,
+              let pinsPanel = dockPinsPanel,
+              pinsPanel.isVisible,
+              !isDockAnimatingOut,
+              !isDragGhostActive else { return }
+
+        dockPinsState.isExpanded = expand
+        let targetFrame = expand ? dockPinsExpandedFrame : dockPinsCollapsedFrame
+
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.20
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            pinsPanel.animator().setFrame(targetFrame, display: true)
+        }
+    }
+
+    private func startDockHoverWatch() {
+        dockHoverTimer?.invalidate()
+        dockHoverTimer = Timer.scheduledTimer(withTimeInterval: 0.07, repeats: true) { [weak self] _ in
+            guard let self = self,
+                  let dock = self.dockPanel,
+                  self.dockPinsPanel != nil,
+                  dock.isVisible,
+                  !self.isDockAnimatingOut,
+                  !self.isDragGhostActive else { return }
+
+            if NSEvent.pressedMouseButtons != 0 {
+                self.dockMouseLeftAt = nil
+                return
+            }
+
+            let mouse = NSEvent.mouseLocation
+            let overDock = dock.frame.insetBy(dx: -16, dy: -16).contains(mouse)
+            let pinsHitRect = (self.dockPinsState.isExpanded ? self.dockPinsExpandedFrame : self.dockPinsCollapsedFrame)
+                .insetBy(dx: -10, dy: -10)
+            let overPins = pinsHitRect.contains(mouse)
+
+            if overPins && !self.dockPinsState.isExpanded {
+                self.setDockPinsExpanded(true)
+            } else if !overPins && self.dockPinsState.isExpanded {
+                self.setDockPinsExpanded(false)
+            }
+
+            let bridgeRect = dock.frame.union(self.dockPinsCollapsedFrame).insetBy(dx: -14, dy: -16)
+            if overDock || overPins || bridgeRect.contains(mouse) {
+                self.dockMouseEntered = true
+                self.dockMouseLeftAt = nil
+                return
+            }
+
+            if !self.dockMouseEntered, let opened = self.dockOpenedAt, Date().timeIntervalSince(opened) < 0.75 {
+                return
+            }
+
+            if let leftAt = self.dockMouseLeftAt {
+                if Date().timeIntervalSince(leftAt) >= 0.28 {
+                    self.hideDockPanels(animated: true)
+                }
+            } else {
+                self.dockMouseLeftAt = Date()
+            }
+        }
+    }
+
+    private func captureFrontmostApp() {
+        if let frontmost = NSWorkspace.shared.frontmostApplication,
+           frontmost.bundleIdentifier != Bundle.main.bundleIdentifier {
+            previousApplication = frontmost
+        }
+    }
+
+    // MARK: - Menü Aksiyonları
+    @objc private func togglePanelAction() {
+        toggleMainPanel()
+    }
+
+    @objc private func toggleHotCornerAction() {
+        hotCornerMonitor.isEnabled.toggle()
+        hotCornerMenuItem?.state = hotCornerMonitor.isEnabled ? .on : .off
+    }
+
+    @objc private func toggleSnippetsAction() {
+        SnippetExpander.shared.isEnabled.toggle()
+        snippetsMenuItem?.state = SnippetExpander.shared.isEnabled ? .on : .off
+    }
+
+    @objc private func toggleLaunchAtLoginAction() {
+        let next = !LaunchAtLoginManager.shared.isEnabled
+        LaunchAtLoginManager.shared.setEnabled(next)
+        launchAtLoginMenuItem?.state = LaunchAtLoginManager.shared.isEnabled ? .on : .off
+    }
+
+    @objc private func requestAccessibilityAction() {
+        AccessibilityManager.shared.requestPermission()
+    }
+
+    @objc private func clearHistoryAction() {
+        ClipboardStore.shared.clearUnpinnedHistory()
+    }
+
+    @objc private func quitAction() {
+        NSApp.terminate(nil)
+    }
+}
+
+private struct DockPinsWrapperView: View {
+    @ObservedObject var store: ClipboardStore
+    @ObservedObject var pinsState: DockPinsState
+    let onPaste: (ClipboardItem) -> Void
+    let onDragStart: () -> Void
+
+    var body: some View {
+        DockPinsView(
+            store: store,
+            isExpanded: pinsState.isExpanded,
+            onPaste: onPaste,
+            onDragStart: onDragStart
+        )
+    }
+}
+
+extension AppDelegate: NSMenuDelegate {
+    func menuWillOpen(_ menu: NSMenu) {
+        accessibilityMenuItem?.title = accessibilityStatusTitle()
+        hotCornerMenuItem?.state = hotCornerMonitor.isEnabled ? .on : .off
+        snippetsMenuItem?.state = SnippetExpander.shared.isEnabled ? .on : .off
+        launchAtLoginMenuItem?.state = LaunchAtLoginManager.shared.isEnabled ? .on : .off
+    }
+}

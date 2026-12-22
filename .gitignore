@@ -1,0 +1,15 @@
+# Build outputs
+.build/
+build/
+.swiftpm/
+
+# macOS system files
+.DS_Store
+*.swp
+*~
+
+# Local private branding & runtime data
+logoce.png
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
