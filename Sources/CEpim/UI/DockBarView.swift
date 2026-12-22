@@ -107,7 +107,7 @@ struct DockBarView: View {
                 Circle()
                     .fill(CETheme.accentBlue)
                     .frame(width: 6, height: 6)
-                Text("CEpim")
+                Text("CEp")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(CETheme.textPrimary)
                 Spacer()

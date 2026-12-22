@@ -1,11 +1,9 @@
 import AppKit
 import Foundation
 
-/// Fare ekranın sol alt köşesine yanaştığında CEpim'i Dock gibi alttan kaydırarak açar.
-/// Yanlışlıkla değmeleri engellemek için kısa bekleme (dwell) süresi uygular.
+/// Fare seçili ekran köşesine (Sol Alt / Sağ Alt / Sol Üst / Sağ Üst) yanaştığında
+/// CEpim'in ince Dock barını yumuşakça kaydırarak açar.
 final class HotCornerMonitor {
-    private static let enabledKey = "cepim.hotCorner.bottomLeft.enabled"
-
     private var timer: Timer?
     private var cornerEnteredAt: Date?
     private var hasTriggeredWhileInCorner = false
@@ -16,26 +14,13 @@ final class HotCornerMonitor {
     var onTrigger: (() -> Void)?
     var isPanelVisible: (() -> Bool)?
 
-    var isEnabled: Bool {
-        get {
-            if UserDefaults.standard.object(forKey: Self.enabledKey) == nil {
-                return true
-            }
-            return UserDefaults.standard.bool(forKey: Self.enabledKey)
-        }
-        set {
-            UserDefaults.standard.set(newValue, forKey: Self.enabledKey)
-            if newValue {
-                start()
-            } else {
-                stop()
-            }
-        }
+    var position: HotCornerPosition {
+        AppSettings.shared.hotCornerPosition
     }
 
     func start() {
         stop()
-        guard isEnabled else { return }
+        guard position != .disabled else { return }
         timer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in
             self?.checkMousePosition()
         }
@@ -50,7 +35,9 @@ final class HotCornerMonitor {
     }
 
     private func checkMousePosition() {
-        guard isEnabled else { return }
+        let pos = position
+        guard pos != .disabled else { return }
+
         // Sürükleme veya tıklama sırasında tetikleme
         if NSEvent.pressedMouseButtons != 0 {
             cornerEnteredAt = nil
@@ -63,9 +50,27 @@ final class HotCornerMonitor {
         }
 
         let frame = screen.frame
-        let inBottomLeft = (mouse.x <= frame.minX + triggerZoneSize) && (mouse.y <= frame.minY + triggerZoneSize)
+        let inCorner: Bool
+        let farEnough: Bool
 
-        if inBottomLeft {
+        switch pos {
+        case .bottomLeft:
+            inCorner = (mouse.x <= frame.minX + triggerZoneSize) && (mouse.y <= frame.minY + triggerZoneSize)
+            farEnough = (mouse.x > frame.minX + 60) || (mouse.y > frame.minY + 60)
+        case .bottomRight:
+            inCorner = (mouse.x >= frame.maxX - triggerZoneSize) && (mouse.y <= frame.minY + triggerZoneSize)
+            farEnough = (mouse.x < frame.maxX - 60) || (mouse.y > frame.minY + 60)
+        case .topLeft:
+            inCorner = (mouse.x <= frame.minX + triggerZoneSize) && (mouse.y >= frame.maxY - triggerZoneSize)
+            farEnough = (mouse.x > frame.minX + 60) || (mouse.y < frame.maxY - 60)
+        case .topRight:
+            inCorner = (mouse.x >= frame.maxX - triggerZoneSize) && (mouse.y >= frame.maxY - triggerZoneSize)
+            farEnough = (mouse.x < frame.maxX - 60) || (mouse.y < frame.maxY - 60)
+        case .disabled:
+            return
+        }
+
+        if inCorner {
             if isPanelVisible?() == true {
                 hasTriggeredWhileInCorner = true
                 return
@@ -84,8 +89,6 @@ final class HotCornerMonitor {
             }
         } else {
             cornerEnteredAt = nil
-            // Fare köşeden en az 60 px uzaklaşınca tekrar tetiklenmeye hazır ol
-            let farEnough = (mouse.x > frame.minX + 60) || (mouse.y > frame.minY + 60)
             if farEnough {
                 hasTriggeredWhileInCorner = false
             }

@@ -14,6 +14,7 @@ enum ActiveModal: Equatable {
     case editPin(ClipboardItem)
     case addQuicklink
     case manageSnippets
+    case settings
 }
 
 /// Arayüz ile SQLite veritabanı, ClipboardMonitor, Pin Kısayolları ve Snippets arasındaki merkezi durum yöneticisi.

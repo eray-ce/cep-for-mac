@@ -15,20 +15,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var dockPinsPanel: FloatingPanel?
     private let dockPinsState = DockPinsState()
 
+    private var toggleMenuItem: NSMenuItem?
     private var accessibilityMenuItem: NSMenuItem?
-    private var hotCornerMenuItem: NSMenuItem?
+    private var hotCornerSubmenu: NSMenu?
     private var snippetsMenuItem: NSMenuItem?
     private var launchAtLoginMenuItem: NSMenuItem?
 
     private let hotCornerMonitor = HotCornerMonitor()
     private var outsideClickMonitor: Any?
 
-    // Dock barı + sağ Pinler kutucuğu hover/otomatik kapanma durumu
+    // Dock barı + Pinler kutucuğu hover/otomatik kapanma durumu
     private var dockHoverTimer: Timer?
     private var dockOpenedAt: Date?
     private var dockMouseEntered = false
     private var dockMouseLeftAt: Date?
     private var isDockAnimatingOut = false
+    private var dockOpensAtTop = false
     private var dockPinsCollapsedFrame: NSRect = .zero
     private var dockPinsExpandedFrame: NSRect = .zero
 
@@ -42,6 +44,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let store = ClipboardStore.shared
         store.onPinHotKeysChanged = { [weak self] in
             self?.syncPinGlobalHotKeys()
+        }
+
+        AppSettings.shared.onMainHotKeyChanged = { [weak self] in
+            self?.registerMainHotKey()
+            self?.refreshMenuTitles()
+        }
+        AppSettings.shared.onSettingsChanged = { [weak self] in
+            self?.hotCornerMonitor.start()
+            self?.refreshMenuTitles()
         }
 
         setupStatusBar()
@@ -80,26 +91,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 button.image = customImage
             } else {
                 let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
-                let image = NSImage(systemSymbolName: "tray.full.fill", accessibilityDescription: "CEpim")?
+                let image = NSImage(systemSymbolName: "tray.full.fill", accessibilityDescription: "CEp")?
                     .withSymbolConfiguration(config)
                 image?.isTemplate = true
                 button.image = image
             }
-            button.toolTip = "CEpim (⌃I)"
+            button.toolTip = "CEp (\(AppSettings.shared.mainHotKeyDisplay))"
         }
 
         let menu = NSMenu()
 
-        let toggleItem = NSMenuItem(title: "CEpim'i Aç / Kapat", action: #selector(togglePanelAction), keyEquivalent: "i")
-        toggleItem.keyEquivalentModifierMask = [.control]
+        let toggleItem = NSMenuItem(
+            title: "CEp'i Aç / Kapat (\(AppSettings.shared.mainHotKeyDisplay))",
+            action: #selector(togglePanelAction),
+            keyEquivalent: ""
+        )
         toggleItem.target = self
+        self.toggleMenuItem = toggleItem
         menu.addItem(toggleItem)
 
-        let cornerItem = NSMenuItem(title: "Sol Alt Köşe Dock Barı", action: #selector(toggleHotCornerAction), keyEquivalent: "")
-        cornerItem.target = self
-        cornerItem.state = hotCornerMonitor.isEnabled ? .on : .off
-        self.hotCornerMenuItem = cornerItem
-        menu.addItem(cornerItem)
+        let settingsItem = NSMenuItem(title: "Ayarlar (Kısayol & Köşeler)...", action: #selector(openSettingsAction), keyEquivalent: ",")
+        settingsItem.target = self
+        menu.addItem(settingsItem)
+
+        // 4 Köşe Dock Barı Alt Menüsü
+        let cornerMenu = NSMenu()
+        for pos in HotCornerPosition.allCases {
+            let mi = NSMenuItem(title: pos.title, action: #selector(selectHotCornerAction(_:)), keyEquivalent: "")
+            mi.target = self
+            mi.representedObject = pos.rawValue
+            mi.state = (AppSettings.shared.hotCornerPosition == pos) ? .on : .off
+            cornerMenu.addItem(mi)
+        }
+        self.hotCornerSubmenu = cornerMenu
+        let cornerRoot = NSMenuItem(title: "Hızlı Dock Barı Köşesi", action: nil, keyEquivalent: "")
+        cornerRoot.submenu = cornerMenu
+        menu.addItem(cornerRoot)
 
         let snpItem = NSMenuItem(title: "Snippets Otomatik Genişletme", action: #selector(toggleSnippetsAction), keyEquivalent: "")
         snpItem.target = self
@@ -126,13 +153,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         menu.addItem(.separator())
 
-        let quitItem = NSMenuItem(title: "CEpim'den Çık", action: #selector(quitAction), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: "CEp'ten Çık", action: #selector(quitAction), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
 
         menu.delegate = self
         item.menu = menu
         self.statusItem = item
+    }
+
+    private func refreshMenuTitles() {
+        let hotkeyLabel = AppSettings.shared.mainHotKeyDisplay
+        statusItem?.button?.toolTip = "CEp (\(hotkeyLabel))"
+        toggleMenuItem?.title = "CEp'i Aç / Kapat (\(hotkeyLabel))"
+
+        if let sub = hotCornerSubmenu {
+            let current = AppSettings.shared.hotCornerPosition.rawValue
+            for item in sub.items {
+                item.state = (item.representedObject as? String == current) ? .on : .off
+            }
+        }
     }
 
     private func accessibilityStatusTitle() -> String {
@@ -142,7 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             : "Erişilebilirlik İzni Ver..."
     }
 
-    // MARK: - Ana 3 Sütunlu Yüzen Pencere (Ctrl + I)
+    // MARK: - Ana 3 Sütunlu Yüzen Pencere
     private func setupPanel() {
         let rect = NSRect(x: 0, y: 0, width: CETheme.windowWidth, height: CETheme.windowHeight)
         let floatingPanel = FloatingPanel(contentRect: rect)
@@ -201,7 +241,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         self.panel = floatingPanel
     }
 
-    // MARK: - Alttan Açılan Dock Barı + Sağ Büyüyen Pinler Kutucuğu
+    // MARK: - Dock Barı + Ayrı Büyüyen Pinler Kutucuğu (4 Köşe Destekli)
     private func setupDockPanels() {
         let barRect = NSRect(x: 0, y: 0, width: 1000, height: 140)
         let barPanel = FloatingPanel(contentRect: barRect)
@@ -252,12 +292,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         self.dockPinsPanel = pinsPanel
     }
 
-    // MARK: - Global Kısayollar (Ctrl+I + Pinlere Özel Kısayollar) & Snippets
+    // MARK: - Global Kısayollar (Değiştirilebilir Ana Kısayol + Pin Kısayolları) & Snippets
     private func registerMainHotKey() {
         HotKeyManager.shared.register(
             id: HotKeyManager.mainToggleID,
-            keyCode: UInt32(kVK_ANSI_I),
-            modifiers: UInt32(controlKey)
+            keyCode: UInt32(AppSettings.shared.mainHotKeyCode),
+            modifiers: UInt32(AppSettings.shared.mainHotKeyModifiers)
         ) { [weak self] in
             self?.toggleMainPanel()
         }
@@ -319,14 +359,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    // MARK: - Sürükleme Başlayınca Tüm Panelleri Görünmez ve Tıklama-Geçirgen Yap (Drop Altındaki Alana İşlesin!)
+    // MARK: - Sürükleme Başlayınca Tüm Panelleri Görünmez ve Tıklama-Geçirgen Yap
     func beginDragGhostHide() {
         guard !isDragGhostActive else { return }
         isDragGhostActive = true
         dockHoverTimer?.invalidate()
         dockHoverTimer = nil
 
-        // 60ms sonra (AppKit NSDraggingSession oturduktan hemen sonra) panelleri tamamen saydam ve geçirgen yap
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
             guard let self = self, self.isDragGhostActive else { return }
 
@@ -382,7 +421,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         isDragGhostActive = false
     }
 
-    // MARK: - Öğe Çalıştırma (Yapıştır veya Quicklink Aç)
+    // MARK: - Öğe Çalıştırma
     private func executeItem(_ item: ClipboardItem) {
         PasteManager.shared.executeItem(
             item,
@@ -432,9 +471,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         panel.orderOut(nil)
     }
 
-    // MARK: - Dock Barı + Sağdaki Ayrı Pinler Kutucuğu Göster / Gizle / Büyüt
+    // MARK: - 4 Köşe Destekli Dock Barı + Büyüyen 2 Sütunlu Pinler Kutucuğu
     func showDockPanels() {
         guard let dock = dockPanel, let pinsPanel = dockPinsPanel else { return }
+        let corner = AppSettings.shared.hotCornerPosition
+        guard corner != .disabled else { return }
+
         isDragGhostActive = false
         hideMainPanel()
         captureFrontmostApp()
@@ -451,21 +493,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let pinsExpandedHeight: CGFloat = min(430, visibleFrame.height - 90)
 
         let totalAvail = visibleFrame.width - (margin * 2) - gap
-        let leftBarWidth = max(480, min(totalAvail - pinsCollapsedWidth, 1180))
+        let recentBarWidth = max(480, min(totalAvail - pinsCollapsedWidth, 1180))
 
-        let leftX = round(visibleFrame.minX + margin)
-        let finalY = round(visibleFrame.minY + 10)
-        let startY = round(visibleFrame.minY - barHeight - 10)
+        dockOpensAtTop = corner.opensAtTop
 
-        let pinsX = round(visibleFrame.maxX - margin - pinsCollapsedWidth)
-        let pinsExpandedX = round(visibleFrame.maxX - margin - pinsExpandedWidth)
+        // Dikey konum (Üst köşeler -> üstten aşağı kayar, Alt köşeler -> alttan yukarı kayar)
+        let finalY: CGFloat = dockOpensAtTop
+            ? round(visibleFrame.maxY - barHeight - 10)
+            : round(visibleFrame.minY + 10)
+        let startY: CGFloat = dockOpensAtTop
+            ? round(visibleFrame.maxY + 10)
+            : round(visibleFrame.minY - barHeight - 10)
+        let pinsExpandedY: CGFloat = dockOpensAtTop
+            ? round(visibleFrame.maxY - pinsExpandedHeight - 10)
+            : finalY
 
-        let leftStartFrame = NSRect(x: leftX, y: startY, width: leftBarWidth, height: barHeight)
-        let leftFinalFrame = NSRect(x: leftX, y: finalY, width: leftBarWidth, height: barHeight)
+        // Yatay konum (Sol köşelerde bar solda / Pinler sağda; Sağ köşelerde bar sağda / Pinler solda)
+        let barX: CGFloat
+        let pinsX: CGFloat
+        let pinsExpandedX: CGFloat
+
+        if corner.pinsOnLeft {
+            pinsX = round(visibleFrame.minX + margin)
+            pinsExpandedX = pinsX
+            barX = round(visibleFrame.maxX - margin - recentBarWidth)
+        } else {
+            barX = round(visibleFrame.minX + margin)
+            pinsX = round(visibleFrame.maxX - margin - pinsCollapsedWidth)
+            pinsExpandedX = round(visibleFrame.maxX - margin - pinsExpandedWidth)
+        }
+
+        let barStartFrame = NSRect(x: barX, y: startY, width: recentBarWidth, height: barHeight)
+        let barFinalFrame = NSRect(x: barX, y: finalY, width: recentBarWidth, height: barHeight)
 
         let pinsStartFrame = NSRect(x: pinsX, y: startY, width: pinsCollapsedWidth, height: barHeight)
         dockPinsCollapsedFrame = NSRect(x: pinsX, y: finalY, width: pinsCollapsedWidth, height: barHeight)
-        dockPinsExpandedFrame = NSRect(x: pinsExpandedX, y: finalY, width: pinsExpandedWidth, height: pinsExpandedHeight)
+        dockPinsExpandedFrame = NSRect(x: pinsExpandedX, y: pinsExpandedY, width: pinsExpandedWidth, height: pinsExpandedHeight)
 
         isDockAnimatingOut = false
         dockPinsState.isExpanded = false
@@ -475,7 +538,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         dock.ignoresMouseEvents = false
         dock.alphaValue = 0.0
-        dock.setFrame(leftStartFrame, display: true)
+        dock.setFrame(barStartFrame, display: true)
         dock.orderFrontRegardless()
 
         pinsPanel.ignoresMouseEvents = false
@@ -486,7 +549,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.20
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            dock.animator().setFrame(leftFinalFrame, display: true)
+            dock.animator().setFrame(barFinalFrame, display: true)
             dock.animator().alphaValue = 1.0
             pinsPanel.animator().setFrame(self.dockPinsCollapsedFrame, display: true)
             pinsPanel.animator().alphaValue = 1.0
@@ -518,16 +581,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         isDockAnimatingOut = true
         dockPinsState.isExpanded = false
 
-        var leftEnd = dock?.frame ?? .zero
-        leftEnd.origin.y -= (leftEnd.height + 24)
+        let dy: CGFloat = dockOpensAtTop ? 164 : -164
+
+        var barEnd = dock?.frame ?? .zero
+        barEnd.origin.y += dy
 
         var pinsEnd = dockPinsCollapsedFrame
-        pinsEnd.origin.y -= (pinsEnd.height + 24)
+        pinsEnd.origin.y += dy
 
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = 0.18
             ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
-            dock?.animator().setFrame(leftEnd, display: true)
+            dock?.animator().setFrame(barEnd, display: true)
             dock?.animator().alphaValue = 0.0
             pinsPanel?.animator().setFrame(pinsEnd, display: true)
             pinsPanel?.animator().alphaValue = 0.0
@@ -617,9 +682,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         toggleMainPanel()
     }
 
-    @objc private func toggleHotCornerAction() {
-        hotCornerMonitor.isEnabled.toggle()
-        hotCornerMenuItem?.state = hotCornerMonitor.isEnabled ? .on : .off
+    @objc private func openSettingsAction() {
+        hideDockPanels(animated: false)
+        showMainPanel()
+        ClipboardStore.shared.activeModal = .settings
+    }
+
+    @objc private func selectHotCornerAction(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let pos = HotCornerPosition(rawValue: raw) else { return }
+        AppSettings.shared.hotCornerPosition = pos
     }
 
     @objc private func toggleSnippetsAction() {
@@ -664,8 +736,8 @@ private struct DockPinsWrapperView: View {
 
 extension AppDelegate: NSMenuDelegate {
     func menuWillOpen(_ menu: NSMenu) {
+        refreshMenuTitles()
         accessibilityMenuItem?.title = accessibilityStatusTitle()
-        hotCornerMenuItem?.state = hotCornerMonitor.isEnabled ? .on : .off
         snippetsMenuItem?.state = SnippetExpander.shared.isEnabled ? .on : .off
         launchAtLoginMenuItem?.state = LaunchAtLoginManager.shared.isEnabled ? .on : .off
     }

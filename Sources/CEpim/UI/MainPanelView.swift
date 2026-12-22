@@ -9,6 +9,7 @@ import SwiftUI
 struct MainPanelView: View {
     @ObservedObject var store: ClipboardStore
     @ObservedObject var accessibility: AccessibilityManager
+    @ObservedObject var settings: AppSettings = .shared
     let onPaste: (ClipboardItem) -> Void
     let onDragStart: () -> Void
     let onClose: () -> Void
@@ -95,6 +96,11 @@ struct MainPanelView: View {
 
                     case .manageSnippets:
                         SnippetsOverlayView(store: store) {
+                            store.activeModal = nil
+                        }
+
+                    case .settings:
+                        SettingsOverlayView(settings: settings) {
                             store.activeModal = nil
                         }
                     }
@@ -228,13 +234,28 @@ struct MainPanelView: View {
             .buttonStyle(.plain)
             .help(accessibility.isTrusted ? "Otomatik yapıştırma ve Snippet motoru aktif" : "Erişilebilirlik izni ver")
 
+            // Ayarlar butonu (kısayol & 4 köşe ayarı)
+            Button {
+                store.activeModal = .settings
+            } label: {
+                Image(systemName: "gearshape.fill")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(CETheme.textSecondary)
+                    .padding(7)
+                    .background(Color.white.opacity(0.05))
+                    .clipShape(Circle())
+                    .overlay(Circle().strokeBorder(CETheme.hairline, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .help("Ayarlar (Kısayol ve 4 Köşe Dock Barı)")
+
             // Marka & Kısayol Rozeti
             HStack(spacing: 6) {
-                Text("CEpim")
+                Text("CEp")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(CETheme.textPrimary)
 
-                Text("⌃I")
+                Text(settings.mainHotKeyDisplay)
                     .font(.system(size: 10, weight: .medium, design: .monospaced))
                     .foregroundStyle(CETheme.accentBlue)
                     .padding(.horizontal, 6)

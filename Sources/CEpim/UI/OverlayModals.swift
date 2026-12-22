@@ -7,6 +7,10 @@ struct ShortcutRecorderBox: View {
     @Binding var shortcutLabel: String?
     @Binding var shortcutKeyCode: Int?
     @Binding var shortcutModifiers: Int?
+    var placeholder: String = "Global kısayol ata (isteğe bağlı)"
+    var allowMainHotKey: Bool = false
+    var allowClear: Bool = true
+    var onRecorded: ((Int, Int, String) -> Void)? = nil
 
     @State private var isRecording = false
     @State private var localMonitor: Any?
@@ -22,7 +26,7 @@ struct ShortcutRecorderBox: View {
                         .foregroundStyle(isRecording ? Color.red : CETheme.accentBlue)
 
                     if isRecording {
-                        Text("Kısayol tuşlarına bas (ör. ⌥⇧1)...")
+                        Text("Kısayol tuşlarına bas (ör. ⌥V, ⌃I)...")
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(CETheme.textPrimary)
                     } else if let label = shortcutLabel, !label.isEmpty {
@@ -30,7 +34,7 @@ struct ShortcutRecorderBox: View {
                             .font(.system(size: 12, weight: .semibold, design: .monospaced))
                             .foregroundStyle(CETheme.accentBlue)
                     } else {
-                        Text("Global kısayol ata (isteğe bağlı)")
+                        Text(placeholder)
                             .font(.system(size: 11.5))
                             .foregroundStyle(CETheme.textMuted)
                     }
@@ -47,7 +51,7 @@ struct ShortcutRecorderBox: View {
             }
             .buttonStyle(.plain)
 
-            if shortcutLabel != nil {
+            if allowClear && shortcutLabel != nil {
                 Button {
                     stopRecording()
                     shortcutLabel = nil
@@ -90,14 +94,16 @@ struct ShortcutRecorderBox: View {
             guard (carbonMods & (controlKey | optionKey | cmdKey)) != 0 else {
                 return nil
             }
-            // Ctrl+I ana açılış kısayoluyla çakışmasın
-            if code == kVK_ANSI_I && carbonMods == controlKey {
+            // Pin kısayolu ana açılış kısayoluyla çakışmasın
+            if !allowMainHotKey && code == AppSettings.shared.mainHotKeyCode && carbonMods == AppSettings.shared.mainHotKeyModifiers {
                 return nil
             }
 
+            let label = HotKeyManager.displayString(keyCode: code, carbonModifiers: carbonMods)
             shortcutKeyCode = code
             shortcutModifiers = carbonMods
-            shortcutLabel = HotKeyManager.displayString(keyCode: code, carbonModifiers: carbonMods)
+            shortcutLabel = label
+            onRecorded?(code, carbonMods, label)
             stopRecording()
             return nil
         }
@@ -547,5 +553,211 @@ struct SnippetsOverlayView: View {
         keyword = ""
         title = ""
         content = ""
+    }
+}
+
+/// CEpim Ayarlar modalı: Ana açılış kısayolu değiştirme, 4 köşe Hızlı Dock Barı seçimi, Snippets & Otomatik Başlatma.
+struct SettingsOverlayView: View {
+    @ObservedObject var settings: AppSettings
+    let onClose: () -> Void
+
+    @State private var shortcutLabel: String?
+    @State private var shortcutKeyCode: Int?
+    @State private var shortcutModifiers: Int?
+    @State private var snippetsEnabled: Bool = SnippetExpander.shared.isEnabled
+    @State private var launchAtLogin: Bool = LaunchAtLoginManager.shared.isEnabled
+
+    init(settings: AppSettings, onClose: @escaping () -> Void) {
+        self.settings = settings
+        self.onClose = onClose
+        _shortcutLabel = State(initialValue: settings.mainHotKeyDisplay)
+        _shortcutKeyCode = State(initialValue: settings.mainHotKeyCode)
+        _shortcutModifiers = State(initialValue: settings.mainHotKeyModifiers)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Image(systemName: "gearshape.fill")
+                    .foregroundStyle(CETheme.accentBlue)
+                Text("CEp Ayarları")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(CETheme.textPrimary)
+                Spacer()
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(CETheme.textMuted)
+                        .padding(4)
+                }
+                .buttonStyle(.plain)
+            }
+
+            Divider().overlay(CETheme.hairline)
+
+            // 1. Ana Açılış Kısayolu
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Ana Pencere Kısayolu")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(CETheme.textSecondary)
+                    Spacer()
+                    Button("Varsayılan (⌃I)") {
+                        settings.resetMainHotKeyToDefault()
+                        shortcutLabel = settings.mainHotKeyDisplay
+                        shortcutKeyCode = settings.mainHotKeyCode
+                        shortcutModifiers = settings.mainHotKeyModifiers
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(CETheme.accentBlue)
+                }
+
+                ShortcutRecorderBox(
+                    shortcutLabel: $shortcutLabel,
+                    shortcutKeyCode: $shortcutKeyCode,
+                    shortcutModifiers: $shortcutModifiers,
+                    placeholder: "Yeni ana kısayol kaydet...",
+                    allowMainHotKey: true,
+                    allowClear: false,
+                    onRecorded: { code, mods, _ in
+                        settings.updateMainHotKey(keyCode: code, modifiers: mods)
+                    }
+                )
+            }
+
+            // 2. Hızlı Dock Barı Köşe Seçici (4 Köşe + Kapalı)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Hızlı Dock Barı Tetikleme Köşesi")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(CETheme.textSecondary)
+                    Spacer()
+                    Text(settings.hotCornerPosition.title)
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(CETheme.accentBlue)
+                }
+
+                // Mini Mac Ekranı Görsel Köşe Seçicisi
+                VStack(spacing: 10) {
+                    HStack {
+                        cornerButton(.topLeft, icon: "arrow.up.left")
+                        Spacer()
+                        cornerButton(.topRight, icon: "arrow.up.right")
+                    }
+
+                    VStack(spacing: 3) {
+                        Text("Mac Ekranı")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(CETheme.textMuted)
+                        Text("Alt köşeler alttan, üst köşeler üstten bar açar")
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(CETheme.textMuted.opacity(0.8))
+                    }
+
+                    HStack {
+                        cornerButton(.bottomLeft, icon: "arrow.down.left")
+                        Spacer()
+                        cornerButton(.bottomRight, icon: "arrow.down.right")
+                    }
+                }
+                .padding(12)
+                .background(Color.white.opacity(0.04))
+                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(CETheme.hairline, lineWidth: 1))
+
+                Button {
+                    settings.hotCornerPosition = .disabled
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: settings.hotCornerPosition == .disabled ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 12))
+                            .foregroundStyle(settings.hotCornerPosition == .disabled ? CETheme.accentBlue : CETheme.textMuted)
+                        Text("Köşe tetikleyiciyi kapat (yalnızca kısayolla aç)")
+                            .font(.system(size: 11))
+                            .foregroundStyle(CETheme.textSecondary)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+
+            Divider().overlay(CETheme.hairline)
+
+            // 3. Genel Anahtarlar
+            HStack(spacing: 16) {
+                Toggle(isOn: $snippetsEnabled) {
+                    Text("Snippets (;kısaltma)")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(CETheme.textPrimary)
+                }
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .onChange(of: snippetsEnabled) { _, val in
+                    SnippetExpander.shared.isEnabled = val
+                }
+
+                Spacer()
+
+                Toggle(isOn: $launchAtLogin) {
+                    Text("Mac Açılışında Başlat")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(CETheme.textPrimary)
+                }
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .onChange(of: launchAtLogin) { _, val in
+                    LaunchAtLoginManager.shared.setEnabled(val)
+                }
+            }
+
+            HStack {
+                Spacer()
+                Button {
+                    onClose()
+                } label: {
+                    Text("Tamam")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 6)
+                        .background(CETheme.accentBlue)
+                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(16)
+        .frame(width: 450)
+        .background(Color(red: 0.07, green: 0.11, blue: 0.20).opacity(0.98))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(CETheme.accentBlueBorder, lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.48), radius: 24, y: 10)
+    }
+
+    private func cornerButton(_ pos: HotCornerPosition, icon: String) -> some View {
+        let active = settings.hotCornerPosition == pos
+        return Button {
+            settings.hotCornerPosition = pos
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.system(size: 10, weight: .semibold))
+                Text(pos.shortLabel)
+                    .font(.system(size: 11, weight: active ? .semibold : .regular))
+            }
+            .foregroundStyle(active ? CETheme.accentBlue : CETheme.textSecondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(active ? CETheme.accentBlueSoft : Color.white.opacity(0.05))
+            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(active ? CETheme.accentBlueBorder : CETheme.hairline, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
     }
 }
