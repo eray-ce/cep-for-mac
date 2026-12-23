@@ -47,6 +47,10 @@ CEp for Mac'in en öne çıkan özelliği: **Fareyi seçtiğin ekran köşesine 
 
 > **Önemli (`⌘Space` ve Spotlight):** `⌘Space` kısayolunun doğrudan CEp Başlatıcı'yı açması için **Sistem Ayarları → Klavye → Klavye Kısayolları → Spotlight** bölümünden *"Spotlight aramasını göster (`⌘Space`)"* seçeneğini kapatabilir veya farklı bir tuşa alabilirsin. Dilersen CEp içindeki **Ayarlar (`⚙`)** menüsünden başlatıcı kısayolunu istediğin kombinasyonla da değiştirebilirsin.
 
+<p align="center">
+  <img src="assets/screenshot-launcher.jpg" alt="CEp for Mac — Uygulama Yağmuru Başlatıcı" width="100%" />
+</p>
+
 ### 3 Sütunlu Tam Pencere (`⌘P` — Değiştirilebilir)
 
 Klasik pano yöneticilerinde pinlenen öğeler listenin en üstünde birikip son kopyalananları aşağı iter. **CEp for Mac**, pinler, görseller ve yazıları birbirinden net şekilde ayırır:
@@ -128,6 +132,10 @@ The standout feature of **CEp for Mac**: glide your cursor into your chosen scre
 * **Instant Controls:** Press `Enter` to open the top match, `←`/`→` to pick, `⌘↵` to reveal in Finder, `Esc` to slide away. (Includes macOS Cryptex system apps such as `Safari`.)
 
 > **Important (`⌘Space` & Spotlight):** To use `⌘Space` for CEp Launcher instead of Apple Spotlight, open **System Settings → Keyboard → Keyboard Shortcuts → Spotlight** and uncheck *"Show Spotlight search (`⌘Space`)"* — or pick any other shortcut inside **CEp Settings (`⚙`)**.
+
+<p align="center">
+  <img src="assets/screenshot-launcher.jpg" alt="CEp for Mac — App Rain Launcher" width="100%" />
+</p>
 
 ### 3-Column Floating Main Window (`⌘P` — Customizable)
 
