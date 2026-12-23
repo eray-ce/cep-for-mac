@@ -37,7 +37,17 @@ CEp for Mac'in en öne çıkan özelliği: **Fareyi seçtiğin ekran köşesine 
   <img src="assets/screenshot-dock.jpg" alt="CEp for Mac — Köşeden Açılan Dock Barı ve Büyüyen Pinler Kutusu" width="100%" />
 </p>
 
-### 3 Sütunlu Tam Pencere (`⌃I` — Değiştirilebilir)
+### Uygulama Yağmuru Başlatıcı (`⌘Space` — Değiştirilebilir)
+
+**CEp for Mac** artık 2'si 1 arada: hem pano yöneticisi hem de hafif bir uygulama başlatıcı. **`⌘Space`** tuşuna bastığında ekranın tam üst ortasından, yüksekliğin **1/3'ü** boyutunda karanlık buz mavisi bir cam panel yumuşakça aşağı kayar:
+
+* **Arama Boşken (Uygulama Yağmuru):** Mac'indeki uygulama ikonları sakin bir yağmur gibi yukarıdan aşağı süzülür; üzerine geldiğinde büyüyüp adı görünür, tıkladığın anda açılır.
+* **Harf Yazdıkça (Havada Asılı Kartlar):** Türkçe karakter duyarlı fuzzy arama (`"wh"` → `WhatsApp`, `"saf"` → `Safari`) ve sık kullanılanları öne alma (frecency) ile eşleşen uygulamalar havada asılı kartlara dönüşür.
+* **Hızlı Kontroller:** `Enter` ile en ilgili (1. sıra) uygulamayı aç, `←`/`→` ile seç, `⌘↵` ile Finder'da göster, `Esc` ile yukarı kaydırarak kapat. (`Safari` dahil Cryptex sistem uygulamalarını da indeksler.)
+
+> **Önemli (`⌘Space` ve Spotlight):** `⌘Space` kısayolunun doğrudan CEp Başlatıcı'yı açması için **Sistem Ayarları → Klavye → Klavye Kısayolları → Spotlight** bölümünden *"Spotlight aramasını göster (`⌘Space`)"* seçeneğini kapatabilir veya farklı bir tuşa alabilirsin. Dilersen CEp içindeki **Ayarlar (`⚙`)** menüsünden başlatıcı kısayolunu istediğin kombinasyonla da değiştirebilirsin.
+
+### 3 Sütunlu Tam Pencere (`⌘P` — Değiştirilebilir)
 
 Klasik pano yöneticilerinde pinlenen öğeler listenin en üstünde birikip son kopyalananları aşağı iter. **CEp for Mac**, pinler, görseller ve yazıları birbirinden net şekilde ayırır:
 
@@ -52,7 +62,7 @@ Klasik pano yöneticilerinde pinlenen öğeler listenin en üstünde birikip son
 ### Öne Çıkan Özellikler
 
 * **Odak Çalmayan Tasarım & Direkt Yapıştırma:** Pencere açıldığında arkadaki uygulaman odak kaybetmez; çift tıkla veya `Enter` ile doğrudan imlecin olduğu yere yapıştırır.
-* **Değiştirilebilir Ana Kısayol:** Varsayılan `⌃I` kısayolunu **Ayarlar (`⚙`)** menüsünden istediğin tuş kombinasyonuyla (ör. `⌥V`, `⇧⌘V`) değiştirebilirsin.
+* **Değiştirilebilir Ana Kısayollar:** Varsayılan pano (`⌘P`) ve **Uygulama Yağmuru Başlatıcı (`⌘Space`)** kısayollarını **Ayarlar (`⚙`)** menüsünden istediğin tuş kombinasyonuyla değiştirebilirsin.
 * **Pinlere Özel Global Kısayollar:** İstediğin pine özel başlık ve global kısayol (ör. `⌥⇧1`) ata; uygulama kapalıyken bile bastığın anda yapıştırsın veya Quicklink'i açsın.
 * **Quicklinks & Snippets (`;kısaltma`):** Web adresleri ve yerel klasörler için tek tık Quicklink ekle; `;mail`, `;iban` gibi kısaltmalarla herhangi bir uygulamada otomatik metin genişlet (`{tarih}` ve `{saat}` destekli).
 * **%100 Yerel & Hafif:** Electron yok, bulut yok, telemetri yok. Saf Swift/SwiftUI + yerel SQLite (`~/Library/Application Support/CEpim/`). 300 pinlenmemiş öğe limiti (pinler asla silinmez), şifre yöneticisi koruması.
@@ -61,7 +71,8 @@ Klasik pano yöneticilerinde pinlenen öğeler listenin en üstünde birikip son
 
 | Kısayol / Hareket | İşlev |
 | :--- | :--- |
-| **`⌃I`** *(Ayarlardan değiştirilebilir)* | 3 sütunlu ana pencereyi aç / kapat |
+| **`⌘P`** *(Ayarlardan değiştirilebilir)* | 3 sütunlu pano penceresini aç / kapat |
+| **`⌘Space`** *(Ayarlardan değiştirilebilir)* | Uygulama Yağmuru Başlatıcıyı aç / kapat |
 | **Fare → Seçili Köşe** *(Sol Alt / Sağ Alt / Sol Üst / Sağ Üst)* | İnce Dock barı + büyüyen 2 sütunlu Pinler kutusunu aç |
 | **Çift Tık / `Enter`** | İmlecin olduğu yere doğrudan yapıştır *(Quicklink ise aç)* |
 | **Sürükle-Bırak** | Barı otomatik gizleyerek görseli (PNG) veya yazıyı başka uygulamaya bırak |
@@ -73,10 +84,13 @@ Klasik pano yöneticilerinde pinlenen öğeler listenin en üstünde birikip son
 ### Kurulum
 
 #### Seçenek 1: Hazır Uygulamayı İndir (Önerilen)
-1. **[Releases](../../releases)** bölümünden son `CEp-for-Mac-v1.1.0.zip` paketini indirip aç.
+1. **[Releases](../../releases)** bölümünden son `CEp-for-Mac-v1.2.0.zip` paketini indirip aç.
 2. `CEpim.app` uygulamasını **Uygulamalar (`/Applications`)** klasörüne sürükle.
 3. İlk açılışta **Sağ Tık → Aç** yap (veya *Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç*).
 4. Otomatik yapıştırma ve Snippets için uygulama içindeki **İzin Gerekli** butonundan *Erişilebilirlik (Accessibility)* iznini ver.
+5. `⌘Space` için Spotlight çakışmasını kaldırmak adına *Sistem Ayarları → Klavye → Klavye Kısayolları → Spotlight* içinden *"Spotlight aramasını göster"* kutusunu kapat.
+
+> **İmzasız Uygulama & macOS Erişilebilirlik Uyarısı Hakkında:** CEp for Mac açık kaynaklıdır ve ücretli Apple Developer sertifikasıyla imzalanmamıştır (notarized değildir). Bu nedenle macOS ilk açılışta Gatekeeper uyarısı gösterebilir ve *Erişilebilirlik* izni verirken standart **"Mac'iniz verilerinizi bu uygulamadan koruyamaz"** kalkan uyarısını açabilir. Bu uyarı, klavye kontrolü izni alan tüm uygulamalar için macOS tarafından genel olarak gösterilir; CEpim **hiçbir ağ çağrısı yapmaz**, Mesajlar/Fotoğraflar gibi verilere erişmez ve Erişilebilirlik iznini yalnızca **çift tıkla `⌘V` yapıştırma** ile **`;kısaltma` Snippets** için kullanır. İstersen tüm kaynak kodu bu depodan inceleyip kendi Mac'inde derleyebilirsin.
 
 #### Seçenek 2: Kaynak Koddan Derle (Xcode Gerekmez)
 Yalnızca Apple Command Line Tools (`swiftc`) yeterlidir:
@@ -105,7 +119,17 @@ The standout feature of **CEp for Mac**: glide your cursor into your chosen scre
   <img src="assets/screenshot-dock.jpg" alt="CEp for Mac — Hot-Corner Quick Dock Bar and Expanding Pins Box" width="100%" />
 </p>
 
-### 3-Column Floating Main Window (`⌃I` — Customizable)
+### App Rain Launcher (`⌘Space` — Customizable)
+
+**CEp for Mac** is now a 2-in-1 clipboard manager and lightweight app launcher. Press **`⌘Space`** and a dark ice-blue frosted-glass panel (1/3 of screen height) smoothly slides down from the top center:
+
+* **Empty Search (App Rain):** Installed app icons gently drift down like rain; hover to reveal the app name and click to launch immediately.
+* **As You Type (Floating Cards):** Turkish-aware fuzzy search (`"wh"` → `WhatsApp`, `"saf"` → `Safari`) with frecency ranking transforms matching apps into suspended floating cards.
+* **Instant Controls:** Press `Enter` to open the top match, `←`/`→` to pick, `⌘↵` to reveal in Finder, `Esc` to slide away. (Includes macOS Cryptex system apps such as `Safari`.)
+
+> **Important (`⌘Space` & Spotlight):** To use `⌘Space` for CEp Launcher instead of Apple Spotlight, open **System Settings → Keyboard → Keyboard Shortcuts → Spotlight** and uncheck *"Show Spotlight search (`⌘Space`)"* — or pick any other shortcut inside **CEp Settings (`⚙`)**.
+
+### 3-Column Floating Main Window (`⌘P` — Customizable)
 
 In traditional clipboard managers, pinned items pile up at the top and bury your most recent copies. **CEp for Mac** separates Pins, Images, and Text cleanly into dedicated zones:
 
@@ -120,7 +144,7 @@ In traditional clipboard managers, pinned items pile up at the top and bury your
 ### Key Features
 
 * **Non-Activating & Instant Direct Paste:** Opening CEp never steals focus from your active app — double-click or press `Enter` to paste straight into your blinking cursor.
-* **Customizable Main Shortcut:** Change the default `⌃I` shortcut anytime in **Settings (`⚙`)** to any combo you prefer (e.g., `⌥V`, `⇧⌘V`).
+* **Customizable Main Shortcuts:** Change both the default clipboard shortcut (`⌘P`) and the **App Rain Launcher (`⌘Space`)** shortcut anytime in **Settings (`⚙`)**.
 * **Per-Pin Global Shortcuts:** Assign custom titles and global hotkeys (e.g., `⌥⇧1`) to any pinned item to paste text/images or launch Quicklinks even while CEp is closed.
 * **Quicklinks & Snippets (`;keyword`):** Add 1-click URL or local folder Quicklinks, and expand text abbreviations like `;mail` or `;iban` in any app (supports `{tarih}` and `{saat}` placeholders).
 * **100% Local & Ultra-Lightweight:** Pure Swift/SwiftUI + local SQLite (`~/Library/Application Support/CEpim/`). No Electron, no cloud, no telemetry. 300-item auto-pruning limit for unpinned history (pins are never deleted), plus automatic password manager exclusion.
@@ -129,7 +153,8 @@ In traditional clipboard managers, pinned items pile up at the top and bury your
 
 | Shortcut / Gesture | Action |
 | :--- | :--- |
-| **`⌃I`** *(Customizable in Settings)* | Toggle the 3-column main window |
+| **`⌘P`** *(Customizable in Settings)* | Toggle the 3-column clipboard window |
+| **`⌘Space`** *(Customizable in Settings)* | Toggle the App Rain Launcher |
 | **Mouse → Hot Corner** *(4 corners configurable)* | Open the quick Dock bar + expanding 2-column Pins box |
 | **Double-Click / `Enter`** | Paste directly at cursor *(or open Quicklink)* |
 | **Drag & Drop** | Auto-hides bar while dragging PNG images or text into any app |
@@ -141,10 +166,13 @@ In traditional clipboard managers, pinned items pile up at the top and bury your
 ### Installation
 
 #### Option 1: Download Prebuilt App (Recommended)
-1. Download the latest `CEp-for-Mac-v1.1.0.zip` from **[Releases](../../releases)** and unzip it.
+1. Download the latest `CEp-for-Mac-v1.2.0.zip` from **[Releases](../../releases)** and unzip it.
 2. Drag `CEpim.app` into your **`/Applications`** folder.
 3. On first launch, **Right-Click → Open** (or allow via *System Settings → Privacy & Security*).
 4. Click the status pill inside the app to grant **Accessibility** permission for auto-paste and Snippets.
+5. Disable the default Spotlight shortcut under *System Settings → Keyboard → Keyboard Shortcuts → Spotlight* if you want `⌘Space` dedicated to CEp Launcher.
+
+> **Unsigned App & macOS Accessibility Warning:** CEp for Mac is open-source and not signed/notarized with a paid Apple Developer certificate. As a result, macOS shows Gatekeeper on first launch and may display the standard *"Your Mac can't protect your data from this app"* warning when granting **Accessibility** permission. That warning is shown by macOS for apps requesting keyboard/accessibility control; CEp makes **zero network calls**, never accesses Messages or Photos, and uses Accessibility strictly for **double-click `⌘V` pasting** and **`;keyword` Snippets**. You can audit the entire source code or build it yourself locally anytime.
 
 #### Option 2: Build from Source (No Xcode Required)
 Only Apple Command Line Tools (`swiftc`) are required:

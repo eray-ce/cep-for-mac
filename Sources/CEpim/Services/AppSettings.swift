@@ -53,6 +53,10 @@ final class AppSettings: ObservableObject {
     private static let legacyHotCornerKey = "cepim.hotCorner.bottomLeft.enabled"
     private static let mainKeyCodeKey = "cepim.hotkey.main.keyCode"
     private static let mainModifiersKey = "cepim.hotkey.main.modifiers"
+    private static let launcherKeyCodeKey = "cepim.hotkey.launcher.keyCode"
+    private static let launcherModifiersKey = "cepim.hotkey.launcher.modifiers"
+    private static let defaultsVersionKey = "cepim.hotkey.defaultsVersion"
+    private static let currentDefaultsVersion = 2
 
     @Published var hotCornerPosition: HotCornerPosition {
         didSet {
@@ -75,11 +79,30 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    @Published var launcherHotKeyCode: Int {
+        didSet {
+            UserDefaults.standard.set(launcherHotKeyCode, forKey: Self.launcherKeyCodeKey)
+            onLauncherHotKeyChanged?()
+        }
+    }
+
+    @Published var launcherHotKeyModifiers: Int {
+        didSet {
+            UserDefaults.standard.set(launcherHotKeyModifiers, forKey: Self.launcherModifiersKey)
+            onLauncherHotKeyChanged?()
+        }
+    }
+
     var onSettingsChanged: (() -> Void)?
     var onMainHotKeyChanged: (() -> Void)?
+    var onLauncherHotKeyChanged: (() -> Void)?
 
     var mainHotKeyDisplay: String {
         HotKeyManager.displayString(keyCode: mainHotKeyCode, carbonModifiers: mainHotKeyModifiers)
+    }
+
+    var launcherHotKeyDisplay: String {
+        HotKeyManager.displayString(keyCode: launcherHotKeyCode, carbonModifiers: launcherHotKeyModifiers)
     }
 
     private init() {
@@ -94,14 +117,38 @@ final class AppSettings: ObservableObject {
             self.hotCornerPosition = .bottomLeft
         }
 
-        // Ana açılış kısayolu (varsayılan: Ctrl + I)
-        if UserDefaults.standard.object(forKey: Self.mainKeyCodeKey) != nil,
-           UserDefaults.standard.object(forKey: Self.mainModifiersKey) != nil {
-            self.mainHotKeyCode = UserDefaults.standard.integer(forKey: Self.mainKeyCodeKey)
-            self.mainHotKeyModifiers = UserDefaults.standard.integer(forKey: Self.mainModifiersKey)
+        // Varsayılan kısayol sürüm geçişi (eski varsayılan ⌃I / ⌘O -> yeni varsayılan ⌘P / ⌘Space)
+        let savedVersion = UserDefaults.standard.integer(forKey: Self.defaultsVersionKey)
+        if savedVersion < Self.currentDefaultsVersion {
+            self.mainHotKeyCode = kVK_ANSI_P
+            self.mainHotKeyModifiers = cmdKey
+            self.launcherHotKeyCode = kVK_Space
+            self.launcherHotKeyModifiers = cmdKey
+            UserDefaults.standard.set(kVK_ANSI_P, forKey: Self.mainKeyCodeKey)
+            UserDefaults.standard.set(cmdKey, forKey: Self.mainModifiersKey)
+            UserDefaults.standard.set(kVK_Space, forKey: Self.launcherKeyCodeKey)
+            UserDefaults.standard.set(cmdKey, forKey: Self.launcherModifiersKey)
+            UserDefaults.standard.set(Self.currentDefaultsVersion, forKey: Self.defaultsVersionKey)
         } else {
-            self.mainHotKeyCode = kVK_ANSI_I
-            self.mainHotKeyModifiers = controlKey
+            // Ana açılış kısayolu (varsayılan: Cmd + P)
+            if UserDefaults.standard.object(forKey: Self.mainKeyCodeKey) != nil,
+               UserDefaults.standard.object(forKey: Self.mainModifiersKey) != nil {
+                self.mainHotKeyCode = UserDefaults.standard.integer(forKey: Self.mainKeyCodeKey)
+                self.mainHotKeyModifiers = UserDefaults.standard.integer(forKey: Self.mainModifiersKey)
+            } else {
+                self.mainHotKeyCode = kVK_ANSI_P
+                self.mainHotKeyModifiers = cmdKey
+            }
+
+            // Uygulama başlatıcı kısayolu (varsayılan: Cmd + Space)
+            if UserDefaults.standard.object(forKey: Self.launcherKeyCodeKey) != nil,
+               UserDefaults.standard.object(forKey: Self.launcherModifiersKey) != nil {
+                self.launcherHotKeyCode = UserDefaults.standard.integer(forKey: Self.launcherKeyCodeKey)
+                self.launcherHotKeyModifiers = UserDefaults.standard.integer(forKey: Self.launcherModifiersKey)
+            } else {
+                self.launcherHotKeyCode = kVK_Space
+                self.launcherHotKeyModifiers = cmdKey
+            }
         }
     }
 
@@ -111,7 +158,17 @@ final class AppSettings: ObservableObject {
     }
 
     func resetMainHotKeyToDefault() {
-        mainHotKeyCode = kVK_ANSI_I
-        mainHotKeyModifiers = controlKey
+        mainHotKeyCode = kVK_ANSI_P
+        mainHotKeyModifiers = cmdKey
+    }
+
+    func updateLauncherHotKey(keyCode: Int, modifiers: Int) {
+        launcherHotKeyCode = keyCode
+        launcherHotKeyModifiers = modifiers
+    }
+
+    func resetLauncherHotKeyToDefault() {
+        launcherHotKeyCode = kVK_Space
+        launcherHotKeyModifiers = cmdKey
     }
 }

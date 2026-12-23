@@ -122,7 +122,7 @@ struct DockBarView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                 }
                 .buttonStyle(.plain)
-                .help("Tam CEpim penceresini aç (⌃I)")
+                .help("Tam CEp penceresini aç (\(AppSettings.shared.mainHotKeyDisplay))")
             }
             .padding(.bottom, 3)
 

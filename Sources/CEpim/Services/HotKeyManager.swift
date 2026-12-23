@@ -3,11 +3,13 @@ import Carbon.HIToolbox
 
 /// Birden fazla sistem geneli (global) kısayolu aynı anda yönetir:
 /// - ID 1: CEpim ana penceresi (Ctrl + I)
+/// - ID 2: CEpim Uygulama Başlatıcı (Cmd + O)
 /// - ID 100+: Pinlere atanmış özel global kısayollar (panel kapalıyken bile direkt yapıştırır / Quicklink açar)
 final class HotKeyManager {
     static let shared = HotKeyManager()
 
     static let mainToggleID: UInt32 = 1
+    static let launcherToggleID: UInt32 = 2
     static let pinBaseID: UInt32 = 100
 
     private var eventHandlerRef: EventHandlerRef?

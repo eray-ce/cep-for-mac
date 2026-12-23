@@ -11,11 +11,13 @@ final class DockPinsState: ObservableObject {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var statusItem: NSStatusItem?
     private var panel: FloatingPanel?
+    private var launcherPanel: FloatingPanel?
     private var dockPanel: FloatingPanel?
     private var dockPinsPanel: FloatingPanel?
     private let dockPinsState = DockPinsState()
 
     private var toggleMenuItem: NSMenuItem?
+    private var launcherMenuItem: NSMenuItem?
     private var accessibilityMenuItem: NSMenuItem?
     private var hotCornerSubmenu: NSMenu?
     private var snippetsMenuItem: NSMenuItem?
@@ -23,6 +25,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private let hotCornerMonitor = HotCornerMonitor()
     private var outsideClickMonitor: Any?
+
+    // Uygulama Başlatıcı animasyon durumu
+    private var isLauncherAnimatingOut = false
 
     // Dock barı + Pinler kutucuğu hover/otomatik kapanma durumu
     private var dockHoverTimer: Timer?
@@ -50,6 +55,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self?.registerMainHotKey()
             self?.refreshMenuTitles()
         }
+        AppSettings.shared.onLauncherHotKeyChanged = { [weak self] in
+            self?.registerLauncherHotKey()
+            self?.refreshMenuTitles()
+        }
         AppSettings.shared.onSettingsChanged = { [weak self] in
             self?.hotCornerMonitor.start()
             self?.refreshMenuTitles()
@@ -57,8 +66,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         setupStatusBar()
         setupPanel()
+        setupLauncherPanel()
         setupDockPanels()
         registerMainHotKey()
+        registerLauncherHotKey()
         syncPinGlobalHotKeys()
         setupHotCorner()
         setupSnippets()
@@ -109,6 +120,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         toggleItem.target = self
         self.toggleMenuItem = toggleItem
         menu.addItem(toggleItem)
+
+        let launcherItem = NSMenuItem(
+            title: "Uygulama Başlatıcı (\(AppSettings.shared.launcherHotKeyDisplay))",
+            action: #selector(toggleLauncherAction),
+            keyEquivalent: ""
+        )
+        launcherItem.target = self
+        self.launcherMenuItem = launcherItem
+        menu.addItem(launcherItem)
 
         let settingsItem = NSMenuItem(title: "Ayarlar (Kısayol & Köşeler)...", action: #selector(openSettingsAction), keyEquivalent: ",")
         settingsItem.target = self
@@ -164,8 +184,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func refreshMenuTitles() {
         let hotkeyLabel = AppSettings.shared.mainHotKeyDisplay
-        statusItem?.button?.toolTip = "CEp (\(hotkeyLabel))"
+        let launcherLabel = AppSettings.shared.launcherHotKeyDisplay
+        statusItem?.button?.toolTip = "CEp (\(hotkeyLabel) • \(launcherLabel))"
         toggleMenuItem?.title = "CEp'i Aç / Kapat (\(hotkeyLabel))"
+        launcherMenuItem?.title = "Uygulama Başlatıcı (\(launcherLabel))"
 
         if let sub = hotCornerSubmenu {
             let current = AppSettings.shared.hotCornerPosition.rawValue
@@ -241,10 +263,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         self.panel = floatingPanel
     }
 
+    // MARK: - Yukarıdan İnen Buz Mavisi Uygulama Başlatıcı (Uygulama Yağmuru)
+    private func setupLauncherPanel() {
+        let rect = NSRect(x: 0, y: 0, width: 680, height: 300)
+        let lPanel = FloatingPanel(contentRect: rect)
+        lPanel.allowOffscreenPosition = true
+        lPanel.isMovableByWindowBackground = false
+        lPanel.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
+
+        lPanel.onEscape = { [weak self] in
+            self?.hideLauncherPanel(animated: true)
+        }
+        lPanel.onReturn = { [weak self] in
+            self?.launchSelectedApp()
+        }
+        lPanel.onCommandReturn = { [weak self] in
+            self?.revealSelectedApp()
+        }
+        lPanel.onArrowVertical = { delta in
+            AppLauncherService.shared.moveSelection(delta: delta)
+        }
+        lPanel.onArrowHorizontal = { delta in
+            AppLauncherService.shared.moveSelection(delta: delta)
+        }
+
+        let launcherView = AppLauncherView(
+            launcher: AppLauncherService.shared,
+            onLaunch: { [weak self] app in
+                self?.launchApp(app)
+            },
+            onClose: { [weak self] in
+                self?.hideLauncherPanel(animated: true)
+            }
+        )
+        let hosting = NSHostingView(rootView: launcherView)
+        hosting.frame = rect
+        lPanel.contentView = hosting
+        self.launcherPanel = lPanel
+    }
+
     // MARK: - Dock Barı + Ayrı Büyüyen Pinler Kutucuğu (4 Köşe Destekli)
     private func setupDockPanels() {
         let barRect = NSRect(x: 0, y: 0, width: 1000, height: 140)
         let barPanel = FloatingPanel(contentRect: barRect)
+        barPanel.allowOffscreenPosition = true
         barPanel.isMovableByWindowBackground = false
         barPanel.onEscape = { [weak self] in
             self?.hideDockPanels(animated: true)
@@ -270,6 +332,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         let pinsRect = NSRect(x: 0, y: 0, width: 244, height: 140)
         let pinsPanel = FloatingPanel(contentRect: pinsRect)
+        pinsPanel.allowOffscreenPosition = true
         pinsPanel.isMovableByWindowBackground = false
         pinsPanel.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
         pinsPanel.onEscape = { [weak self] in
@@ -292,7 +355,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         self.dockPinsPanel = pinsPanel
     }
 
-    // MARK: - Global Kısayollar (Değiştirilebilir Ana Kısayol + Pin Kısayolları) & Snippets
+    // MARK: - Global Kısayollar (Değiştirilebilir Ana & Başlatıcı Kısayolu + Pin Kısayolları) & Snippets
     private func registerMainHotKey() {
         HotKeyManager.shared.register(
             id: HotKeyManager.mainToggleID,
@@ -300,6 +363,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             modifiers: UInt32(AppSettings.shared.mainHotKeyModifiers)
         ) { [weak self] in
             self?.toggleMainPanel()
+        }
+    }
+
+    private func registerLauncherHotKey() {
+        HotKeyManager.shared.register(
+            id: HotKeyManager.launcherToggleID,
+            keyCode: UInt32(AppSettings.shared.launcherHotKeyCode),
+            modifiers: UInt32(AppSettings.shared.launcherHotKeyModifiers)
+        ) { [weak self] in
+            self?.toggleLauncherPanel()
         }
     }
 
@@ -335,6 +408,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return (self.dockPanel?.isVisible ?? false)
                 || (self.dockPinsPanel?.isVisible ?? false)
                 || (self.panel?.isVisible ?? false)
+                || (self.launcherPanel?.isVisible ?? false)
         }
         hotCornerMonitor.onTrigger = { [weak self] in
             self?.showDockPanels()
@@ -349,6 +423,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
             if let panel = self.panel, panel.isVisible, !panel.frame.contains(clickLocation) {
                 self.hideMainPanel()
+            }
+
+            if let lPanel = self.launcherPanel, lPanel.isVisible, !lPanel.frame.contains(clickLocation) {
+                self.hideLauncherPanel(animated: true)
             }
 
             let inDock = self.dockPanel?.frame.contains(clickLocation) ?? false
@@ -439,9 +517,105 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if panel.isVisible && !isDragGhostActive {
             hideMainPanel()
         } else {
+            hideLauncherPanel(animated: false)
             hideDockPanels(animated: false)
             showMainPanel()
         }
+    }
+
+    // MARK: - Uygulama Yağmuru Başlatıcı Göster / Gizle (Ekran Üst Orta, 1/3 Yükseklik)
+    func toggleLauncherPanel() {
+        guard let lPanel = launcherPanel else { return }
+        if lPanel.isVisible && !isLauncherAnimatingOut {
+            hideLauncherPanel(animated: true)
+        } else {
+            showLauncherPanel()
+        }
+    }
+
+    func showLauncherPanel() {
+        guard let lPanel = launcherPanel else { return }
+        isDragGhostActive = false
+        isLauncherAnimatingOut = false
+        hideMainPanel()
+        hideDockPanels(animated: false)
+
+        let mouseLocation = NSEvent.mouseLocation
+        let activeScreen = NSScreen.screens.first { NSMouseInRect(mouseLocation, $0.frame, false) } ?? NSScreen.main
+        guard let visibleFrame = activeScreen?.visibleFrame else { return }
+
+        let width = min(max(round(visibleFrame.width * 0.48), 580), 760)
+        let height = round(visibleFrame.height / 3.0)
+        let x = round(visibleFrame.midX - (width / 2.0))
+        let finalY = round(visibleFrame.maxY - height)
+        let startY = round(visibleFrame.maxY + 8)
+
+        let startFrame = NSRect(x: x, y: startY, width: width, height: height)
+        let finalFrame = NSRect(x: x, y: finalY, width: width, height: height)
+
+        AppLauncherService.shared.resetForOpen()
+
+        lPanel.ignoresMouseEvents = false
+        lPanel.alphaValue = 0.0
+        lPanel.setFrame(startFrame, display: true)
+        lPanel.makeKeyAndOrderFront(nil)
+        lPanel.displayIfNeeded()
+
+        DispatchQueue.main.async {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.30
+                ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1.0, 0.3, 1.0)
+                lPanel.animator().setFrame(finalFrame, display: true)
+                lPanel.animator().alphaValue = 1.0
+            }
+        }
+    }
+
+    func hideLauncherPanel(animated: Bool) {
+        guard let lPanel = launcherPanel, lPanel.isVisible else { return }
+        AppLauncherService.shared.isVisible = false
+
+        if !animated {
+            isLauncherAnimatingOut = false
+            lPanel.ignoresMouseEvents = false
+            lPanel.orderOut(nil)
+            return
+        }
+
+        guard !isLauncherAnimatingOut else { return }
+        isLauncherAnimatingOut = true
+
+        var endFrame = lPanel.frame
+        endFrame.origin.y = round((lPanel.screen?.visibleFrame.maxY ?? lPanel.frame.maxY) + 12)
+
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.20
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            lPanel.animator().setFrame(endFrame, display: true)
+            lPanel.animator().alphaValue = 0.0
+        }, completionHandler: { [weak self, weak lPanel] in
+            if self?.isLauncherAnimatingOut == true {
+                lPanel?.orderOut(nil)
+                lPanel?.alphaValue = 1.0
+                self?.isLauncherAnimatingOut = false
+            }
+        })
+    }
+
+    private func launchSelectedApp() {
+        guard let app = AppLauncherService.shared.selectedApp else { return }
+        launchApp(app)
+    }
+
+    private func revealSelectedApp() {
+        guard let app = AppLauncherService.shared.selectedApp else { return }
+        hideLauncherPanel(animated: false)
+        AppLauncherService.shared.revealInFinder(app)
+    }
+
+    private func launchApp(_ app: InstalledApp) {
+        hideLauncherPanel(animated: true)
+        AppLauncherService.shared.launch(app)
     }
 
     func showMainPanel() {
@@ -478,6 +652,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard corner != .disabled else { return }
 
         isDragGhostActive = false
+        hideLauncherPanel(animated: false)
         hideMainPanel()
         captureFrontmostApp()
 
@@ -680,6 +855,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     // MARK: - Menü Aksiyonları
     @objc private func togglePanelAction() {
         toggleMainPanel()
+    }
+
+    @objc private func toggleLauncherAction() {
+        toggleLauncherPanel()
     }
 
     @objc private func openSettingsAction() {

@@ -26,7 +26,7 @@ struct ShortcutRecorderBox: View {
                         .foregroundStyle(isRecording ? Color.red : CETheme.accentBlue)
 
                     if isRecording {
-                        Text("Kısayol tuşlarına bas (ör. ⌥V, ⌃I)...")
+                        Text("Kısayol tuşlarına bas (ör. ⌘P, ⌘Space)...")
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(CETheme.textPrimary)
                     } else if let label = shortcutLabel, !label.isEmpty {
@@ -94,9 +94,13 @@ struct ShortcutRecorderBox: View {
             guard (carbonMods & (controlKey | optionKey | cmdKey)) != 0 else {
                 return nil
             }
-            // Pin kısayolu ana açılış kısayoluyla çakışmasın
-            if !allowMainHotKey && code == AppSettings.shared.mainHotKeyCode && carbonMods == AppSettings.shared.mainHotKeyModifiers {
-                return nil
+            // Pin kısayolu ana açılış ve başlatıcı kısayollarıyla çakışmasın
+            if !allowMainHotKey {
+                let matchesMain = (code == AppSettings.shared.mainHotKeyCode && carbonMods == AppSettings.shared.mainHotKeyModifiers)
+                let matchesLauncher = (code == AppSettings.shared.launcherHotKeyCode && carbonMods == AppSettings.shared.launcherHotKeyModifiers)
+                if matchesMain || matchesLauncher {
+                    return nil
+                }
             }
 
             let label = HotKeyManager.displayString(keyCode: code, carbonModifiers: carbonMods)
@@ -564,6 +568,9 @@ struct SettingsOverlayView: View {
     @State private var shortcutLabel: String?
     @State private var shortcutKeyCode: Int?
     @State private var shortcutModifiers: Int?
+    @State private var launcherShortcutLabel: String?
+    @State private var launcherShortcutKeyCode: Int?
+    @State private var launcherShortcutModifiers: Int?
     @State private var snippetsEnabled: Bool = SnippetExpander.shared.isEnabled
     @State private var launchAtLogin: Bool = LaunchAtLoginManager.shared.isEnabled
 
@@ -573,6 +580,9 @@ struct SettingsOverlayView: View {
         _shortcutLabel = State(initialValue: settings.mainHotKeyDisplay)
         _shortcutKeyCode = State(initialValue: settings.mainHotKeyCode)
         _shortcutModifiers = State(initialValue: settings.mainHotKeyModifiers)
+        _launcherShortcutLabel = State(initialValue: settings.launcherHotKeyDisplay)
+        _launcherShortcutKeyCode = State(initialValue: settings.launcherHotKeyCode)
+        _launcherShortcutModifiers = State(initialValue: settings.launcherHotKeyModifiers)
     }
 
     var body: some View {
@@ -602,7 +612,7 @@ struct SettingsOverlayView: View {
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(CETheme.textSecondary)
                     Spacer()
-                    Button("Varsayılan (⌃I)") {
+                    Button("Varsayılan (⌘P)") {
                         settings.resetMainHotKeyToDefault()
                         shortcutLabel = settings.mainHotKeyDisplay
                         shortcutKeyCode = settings.mainHotKeyCode
@@ -622,6 +632,37 @@ struct SettingsOverlayView: View {
                     allowClear: false,
                     onRecorded: { code, mods, _ in
                         settings.updateMainHotKey(keyCode: code, modifiers: mods)
+                    }
+                )
+            }
+
+            // 1b. Uygulama Başlatıcı Kısayolu
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Uygulama Başlatıcı Kısayolu")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(CETheme.textSecondary)
+                    Spacer()
+                    Button("Varsayılan (⌘Space)") {
+                        settings.resetLauncherHotKeyToDefault()
+                        launcherShortcutLabel = settings.launcherHotKeyDisplay
+                        launcherShortcutKeyCode = settings.launcherHotKeyCode
+                        launcherShortcutModifiers = settings.launcherHotKeyModifiers
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(CETheme.accentBlue)
+                }
+
+                ShortcutRecorderBox(
+                    shortcutLabel: $launcherShortcutLabel,
+                    shortcutKeyCode: $launcherShortcutKeyCode,
+                    shortcutModifiers: $launcherShortcutModifiers,
+                    placeholder: "Yeni başlatıcı kısayolu kaydet...",
+                    allowMainHotKey: true,
+                    allowClear: false,
+                    onRecorded: { code, mods, _ in
+                        settings.updateLauncherHotKey(keyCode: code, modifiers: mods)
                     }
                 )
             }

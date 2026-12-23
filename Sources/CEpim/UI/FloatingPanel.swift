@@ -4,11 +4,14 @@ import SwiftUI
 
 /// Tüm uygulamaların ve tam ekran pencerelerin üzerinde, ARKA PLANDAKİ UYGULAMAYI PASİFLEŞTİRMEDEN açılan yüzen CEpim paneli.
 final class FloatingPanel: NSPanel {
+    var allowOffscreenPosition: Bool = false
     var isModalOpen: (() -> Bool)?
     var onEscape: (() -> Void)?
     var onReturn: (() -> Void)?
+    var onCommandReturn: (() -> Void)?
     var onCommandCopy: (() -> Void)?
     var onArrowVertical: ((Int) -> Void)?
+    var onArrowHorizontal: ((Int) -> Void)?
     var onSwitchSection: ((Int) -> Void)?
     var onPinHotkey: ((Int) -> Void)?
 
@@ -36,6 +39,13 @@ final class FloatingPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        if allowOffscreenPosition {
+            return frameRect
+        }
+        return super.constrainFrameRect(frameRect, to: screen)
+    }
+
     override func cancelOperation(_ sender: Any?) {
         onEscape?()
     }
@@ -59,9 +69,14 @@ final class FloatingPanel: NSPanel {
             }
 
             // Return / Enter -> Seçili öğeyi çalıştır (yapıştır veya Quicklink aç)
+            // Cmd + Return -> Finder'da göster (başlatıcı panelinde aktifse)
             if event.keyCode == UInt16(kVK_Return) || event.keyCode == UInt16(kVK_ANSI_KeypadEnter) {
                 if flags.isEmpty {
                     onReturn?()
+                    return
+                }
+                if flags == .command, let onCmdReturn = onCommandReturn {
+                    onCmdReturn()
                     return
                 }
             }
@@ -73,6 +88,16 @@ final class FloatingPanel: NSPanel {
             }
             if event.keyCode == UInt16(kVK_UpArrow) && flags.isEmpty {
                 onArrowVertical?(-1)
+                return
+            }
+
+            // Sol / Sağ ok -> Izgara/başlatıcı seçiminde gezin (yalnızca tanımlıysa)
+            if event.keyCode == UInt16(kVK_RightArrow) && flags.isEmpty, let onHoriz = onArrowHorizontal {
+                onHoriz(1)
+                return
+            }
+            if event.keyCode == UInt16(kVK_LeftArrow) && flags.isEmpty, let onHoriz = onArrowHorizontal {
+                onHoriz(-1)
                 return
             }
 
