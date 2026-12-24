@@ -5,8 +5,8 @@
 <h1 align="center">CEp for Mac</h1>
 
 <p align="center">
-  <strong>Hafif, %100 yerel, Swift/SwiftUI native macOS pano yöneticisi — Köşeden açılan Dock barı, büyüyen 2 sütunlu Pinler, Quicklinks ve Snippets.</strong><br/>
-  <em>Lightweight, 100% local, native SwiftUI clipboard manager for macOS — Hot-corner Dock bar, expanding 2-column Pins, Quicklinks &amp; Snippets.</em>
+  <strong>Hafif, %100 yerel, Swift/SwiftUI native macOS pano yöneticisi — Köşeden açılan Dock barı, Uygulama Yağmuru, Anlık Çeviri, Quicklinks ve Snippets.</strong><br/>
+  <em>Lightweight, 100% local, native SwiftUI clipboard manager for macOS — Hot-corner Dock bar, App Rain Launcher, Instant Hover Translate, Quicklinks &amp; Snippets.</em>
 </p>
 
 <p align="center">
@@ -51,6 +51,15 @@ CEp for Mac'in en öne çıkan özelliği: **Fareyi seçtiğin ekran köşesine 
   <img src="assets/screenshot-launcher.jpg" alt="CEp for Mac — Uygulama Yağmuru Başlatıcı" width="100%" />
 </p>
 
+### Anlık Hover Çeviri (`⌥ + ⌘` — 220 ms basılı tut)
+
+Ekran görüntüsü kısayollarıyla (`⌘⇧3/4/5`) çakışmaması için varsayılan tetikleyici **`Option + Command` (`⌥ + ⌘`)** olarak ayarlanmıştır (Ayarlar'dan `⌥ + ⇧` veya `⌃ + ⇧` seçebilirsin). Herhangi bir kelimenin veya cümlenin üzerinde tuşları **220 ms** basılı tuttuğunda imlecin üstünde, kelimeyi kapatmayan hafif saydam buz mavisi cam bir baloncuk açılır:
+
+* **Akıllı Karma Çıktı:** Hem seçili kelimenin anlamını hem de bulunduğu cümlenin çevirisini tek bakışta sade bir düzende gösterir.
+* **Canlı Kontroller:** Tuşları basılı tutmaya devam ederken baloncuktaki **`EN ⇄ TR`** (`Tab`) butonuyla yön değiştirebilir veya **`Kopyala`** (`C`) ile çeviriyi panoya alabilirsin.
+* **Hibrit Okuma (AX + Vision OCR):** Native uygulamalarda *Accessibility (`AX`)* ile anında metin okur; tarayıcı, PDF ve görsellerde isteğe bağlı *Apple Vision OCR* devreye girer (Ekran Kaydı izni gerekir).
+* **3 Sağlayıcılı Yedekli Motor:** Ücretsiz ve hızlı 3 çeviri sağlayıcısı ile HTTP 429 hız sınırlarına dayanıklı, önbellekli çeviri.
+
 ### 3 Sütunlu Tam Pencere (`⌘P` — Değiştirilebilir)
 
 Klasik pano yöneticilerinde pinlenen öğeler listenin en üstünde birikip son kopyalananları aşağı iter. **CEp for Mac**, pinler, görseller ve yazıları birbirinden net şekilde ayırır:
@@ -69,7 +78,7 @@ Klasik pano yöneticilerinde pinlenen öğeler listenin en üstünde birikip son
 * **Değiştirilebilir Ana Kısayollar:** Varsayılan pano (`⌘P`) ve **Uygulama Yağmuru Başlatıcı (`⌘Space`)** kısayollarını **Ayarlar (`⚙`)** menüsünden istediğin tuş kombinasyonuyla değiştirebilirsin.
 * **Pinlere Özel Global Kısayollar:** İstediğin pine özel başlık ve global kısayol (ör. `⌥⇧1`) ata; uygulama kapalıyken bile bastığın anda yapıştırsın veya Quicklink'i açsın.
 * **Quicklinks & Snippets (`;kısaltma`):** Web adresleri ve yerel klasörler için tek tık Quicklink ekle; `;mail`, `;iban` gibi kısaltmalarla herhangi bir uygulamada otomatik metin genişlet (`{tarih}` ve `{saat}` destekli).
-* **%100 Yerel & Hafif:** Electron yok, bulut yok, telemetri yok. Saf Swift/SwiftUI + yerel SQLite (`~/Library/Application Support/CEpim/`). 300 pinlenmemiş öğe limiti (pinler asla silinmez), şifre yöneticisi koruması.
+* **%100 Yerel Pano & Pil Dostu Olay Tabanlı Mimari:** Electron yok, bulut yok, telemetri yok. Saf Swift/SwiftUI + yerel SQLite (`~/Library/Application Support/CEpim/`). Sıcak köşe algılama ve izin kontrolleri tamamen olay tabanlıdır (boşta sıfır polling, ekran uykusunda duraklama). 300 pinlenmemiş öğe limiti (pinler asla silinmez), şifre yöneticisi koruması.
 
 ### Kısayollar
 
@@ -77,6 +86,7 @@ Klasik pano yöneticilerinde pinlenen öğeler listenin en üstünde birikip son
 | :--- | :--- |
 | **`⌘P`** *(Ayarlardan değiştirilebilir)* | 3 sütunlu pano penceresini aç / kapat |
 | **`⌘Space`** *(Ayarlardan değiştirilebilir)* | Uygulama Yağmuru Başlatıcıyı aç / kapat |
+| **`⌥ + ⌘`** *(220 ms basılı tut)* | Fare altındaki kelime ve cümleyi anlık çevir (`Tab`: EN⇄TR, `C`: Kopyala) |
 | **Fare → Seçili Köşe** *(Sol Alt / Sağ Alt / Sol Üst / Sağ Üst)* | İnce Dock barı + büyüyen 2 sütunlu Pinler kutusunu aç |
 | **Çift Tık / `Enter`** | İmlecin olduğu yere doğrudan yapıştır *(Quicklink ise aç)* |
 | **Sürükle-Bırak** | Barı otomatik gizleyerek görseli (PNG) veya yazıyı başka uygulamaya bırak |
@@ -88,7 +98,7 @@ Klasik pano yöneticilerinde pinlenen öğeler listenin en üstünde birikip son
 ### Kurulum
 
 #### Seçenek 1: Hazır Uygulamayı İndir (Önerilen)
-1. **[Releases](../../releases)** bölümünden son `CEp-for-Mac-v1.2.0.zip` paketini indirip aç.
+1. **[Releases](../../releases)** bölümünden son `CEp-for-Mac-v1.3.0.zip` paketini indirip aç.
 2. `CEpim.app` uygulamasını **Uygulamalar (`/Applications`)** klasörüne sürükle.
 3. İlk açılışta **Sağ Tık → Aç** yap (veya *Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç*).
 4. Otomatik yapıştırma ve Snippets için uygulama içindeki **İzin Gerekli** butonundan *Erişilebilirlik (Accessibility)* iznini ver.
@@ -137,6 +147,15 @@ The standout feature of **CEp for Mac**: glide your cursor into your chosen scre
   <img src="assets/screenshot-launcher.jpg" alt="CEp for Mac — App Rain Launcher" width="100%" />
 </p>
 
+### Instant Hover Translate (`⌥ + ⌘` — hold 220 ms)
+
+Default trigger is **`Option + Command` (`⌥ + ⌘`)** to avoid conflicting with macOS screenshot shortcuts (`⌘⇧3/4/5`), customizable in Settings (`⌥ + ⇧` or `⌃ + ⇧`). Hold it over any word or sentence for **220 ms** and a translucent ice-blue frosted-glass bubble opens cleanly above your cursor without covering the hovered text:
+
+* **Smart Hybrid Output:** Shows the bold word meaning together with the surrounding sentence translation in a compact, overflow-free bubble.
+* **Live Controls While Holding:** Click **`EN ⇄ TR`** (or press `Tab`) to flip direction, or click **`Copy`** (or press `C`) to copy the translation.
+* **Hybrid Capture (AX + Vision OCR):** Reads native app text instantaneously via Accessibility (`AX`), with optional *Apple Vision OCR* fallback for browsers, PDFs, and images (requires Screen Recording permission).
+* **3-Provider Resilient Engine:** Fast free translation with automatic HTTP 429 cooldown fallback and in-memory caching.
+
 ### 3-Column Floating Main Window (`⌘P` — Customizable)
 
 In traditional clipboard managers, pinned items pile up at the top and bury your most recent copies. **CEp for Mac** separates Pins, Images, and Text cleanly into dedicated zones:
@@ -155,7 +174,7 @@ In traditional clipboard managers, pinned items pile up at the top and bury your
 * **Customizable Main Shortcuts:** Change both the default clipboard shortcut (`⌘P`) and the **App Rain Launcher (`⌘Space`)** shortcut anytime in **Settings (`⚙`)**.
 * **Per-Pin Global Shortcuts:** Assign custom titles and global hotkeys (e.g., `⌥⇧1`) to any pinned item to paste text/images or launch Quicklinks even while CEp is closed.
 * **Quicklinks & Snippets (`;keyword`):** Add 1-click URL or local folder Quicklinks, and expand text abbreviations like `;mail` or `;iban` in any app (supports `{tarih}` and `{saat}` placeholders).
-* **100% Local & Ultra-Lightweight:** Pure Swift/SwiftUI + local SQLite (`~/Library/Application Support/CEpim/`). No Electron, no cloud, no telemetry. 300-item auto-pruning limit for unpinned history (pins are never deleted), plus automatic password manager exclusion.
+* **Battery-Friendly Event-Driven Design:** Pure Swift/SwiftUI + local SQLite (`~/Library/Application Support/CEpim/`). Hot-corner detection and permission monitoring are fully event-driven with zero idle polling and automatic pause during display sleep. 300-item auto-pruning limit for unpinned history (pins are never deleted), plus automatic password manager exclusion.
 
 ### Shortcuts
 
@@ -163,6 +182,7 @@ In traditional clipboard managers, pinned items pile up at the top and bury your
 | :--- | :--- |
 | **`⌘P`** *(Customizable in Settings)* | Toggle the 3-column clipboard window |
 | **`⌘Space`** *(Customizable in Settings)* | Toggle the App Rain Launcher |
+| **`⌥ + ⌘`** *(Hold 220 ms)* | Instant hover translate under cursor (`Tab`: EN⇄TR, `C`: Copy) |
 | **Mouse → Hot Corner** *(4 corners configurable)* | Open the quick Dock bar + expanding 2-column Pins box |
 | **Double-Click / `Enter`** | Paste directly at cursor *(or open Quicklink)* |
 | **Drag & Drop** | Auto-hides bar while dragging PNG images or text into any app |
@@ -174,7 +194,7 @@ In traditional clipboard managers, pinned items pile up at the top and bury your
 ### Installation
 
 #### Option 1: Download Prebuilt App (Recommended)
-1. Download the latest `CEp-for-Mac-v1.2.0.zip` from **[Releases](../../releases)** and unzip it.
+1. Download the latest `CEp-for-Mac-v1.3.0.zip` from **[Releases](../../releases)** and unzip it.
 2. Drag `CEpim.app` into your **`/Applications`** folder.
 3. On first launch, **Right-Click → Open** (or allow via *System Settings → Privacy & Security*).
 4. Click the status pill inside the app to grant **Accessibility** permission for auto-paste and Snippets.
@@ -196,6 +216,7 @@ open build/CEpim.app
 
 ## Privacy & License
 
-* All clipboard history, screenshots, pins, and snippets are stored strictly locally in `~/Library/Application Support/CEpim/`.
-* Zero network calls, zero analytics, automatic exclusion for 1Password, Bitwarden, Apple Passwords, Keychain, and `ConcealedType` / `TransientType` pasteboard entries.
+* All clipboard history, screenshots, pins, and snippets are stored strictly locally in `~/Library/Application Support/CEpim/` with zero analytics and zero cloud sync.
+* **Network Disclosure:** The clipboard manager makes zero network calls. Only when you explicitly trigger **Instant Hover Translate (`⌥ + ⌘`)** is the hovered text sent to the translation endpoint (can be disabled anytime in Settings).
+* Automatic exclusion for 1Password, Bitwarden, Apple Passwords, Keychain, and `ConcealedType` / `TransientType` pasteboard entries.
 * Released under the [MIT License](LICENSE).

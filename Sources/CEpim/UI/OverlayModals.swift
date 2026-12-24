@@ -722,9 +722,97 @@ struct SettingsOverlayView: View {
                 .buttonStyle(.plain)
             }
 
+            // 3. Anlık Hover Çeviri (⌥ + ⌘ 220ms basılı tut)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Toggle(isOn: $settings.hoverTranslateEnabled) {
+                        Text("Anlık Çeviri (\(settings.translateTrigger.label) basılı tut)")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(CETheme.textSecondary)
+                    }
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+
+                    Spacer()
+
+                    HStack(spacing: 4) {
+                        ForEach(TranslateDirection.allCases) { dir in
+                            let active = settings.translateDirection == dir
+                            Button {
+                                settings.translateDirection = dir
+                            } label: {
+                                Text(dir.label)
+                                    .font(.system(size: 10, weight: active ? .semibold : .regular, design: .monospaced))
+                                    .foregroundStyle(active ? CETheme.accentBlue : CETheme.textSecondary)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 3.5)
+                                    .background(active ? CETheme.accentBlueSoft : Color.white.opacity(0.05))
+                                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            .strokeBorder(active ? CETheme.accentBlueBorder : CETheme.hairline, lineWidth: 1)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                HStack(spacing: 6) {
+                    Text("Tetikleyici:")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(CETheme.textMuted)
+                    ForEach(TranslateTriggerModifier.allCases) { trig in
+                        let active = settings.translateTrigger == trig
+                        Button {
+                            settings.translateTrigger = trig
+                        } label: {
+                            Text(trig.label)
+                                .font(.system(size: 10, weight: active ? .semibold : .regular, design: .monospaced))
+                                .foregroundStyle(active ? CETheme.accentBlue : CETheme.textSecondary)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(active ? CETheme.accentBlueSoft : Color.white.opacity(0.05))
+                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .strokeBorder(active ? CETheme.accentBlueBorder : CETheme.hairline, lineWidth: 1)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Spacer()
+                }
+
+                HStack(spacing: 10) {
+                    Toggle(isOn: $settings.translateOcrEnabled) {
+                        Text("Vision OCR yedeği (tarayıcı / görsel / PDF)")
+                            .font(.system(size: 11))
+                            .foregroundStyle(CETheme.textSecondary)
+                    }
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+
+                    Spacer()
+
+                    if ScreenTextReader.hasScreenRecordingPermission {
+                        Text("Ekran Kaydı ✓")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(Color.green.opacity(0.9))
+                    } else {
+                        Button("Ekran Kaydı İzni Ver") {
+                            ScreenTextReader.requestScreenRecordingPermission()
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(CETheme.accentBlue)
+                    }
+                }
+            }
+
             Divider().overlay(CETheme.hairline)
 
-            // 3. Genel Anahtarlar
+            // 4. Genel Anahtarlar
             HStack(spacing: 16) {
                 Toggle(isOn: $snippetsEnabled) {
                     Text("Snippets (;kısaltma)")

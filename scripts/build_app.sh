@@ -38,6 +38,9 @@ swiftc \
     -framework ApplicationServices \
     -framework CryptoKit \
     -framework ServiceManagement \
+    -framework Vision \
+    -framework ScreenCaptureKit \
+    -framework CoreGraphics \
     -lsqlite3 \
     "${OPT_FLAGS[@]}" \
     "${SWIFT_FILES[@]}" \
@@ -93,9 +96,9 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.1.0</string>
+    <string>1.3.0</string>
     <key>CFBundleVersion</key>
-    <string>2</string>
+    <string>4</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>LSUIElement</key>

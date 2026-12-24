@@ -21,6 +21,9 @@ final class AccessibilityManager: ObservableObject {
                 self.isTrusted = trusted
             }
         }
+        if trusted {
+            stopPolling()
+        }
     }
 
     func requestPermission() {
@@ -32,15 +35,25 @@ final class AccessibilityManager: ObservableObject {
             NSWorkspace.shared.open(url)
         }
         refresh()
-    }
-
-    private func startPolling() {
-        timer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
-            self?.refresh()
+        if !isTrusted {
+            startPolling()
         }
     }
 
-    deinit {
+    private func startPolling() {
+        guard !isTrusted, timer == nil else { return }
+        timer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+            self?.refresh()
+        }
+        timer?.tolerance = 0.5
+    }
+
+    private func stopPolling() {
         timer?.invalidate()
+        timer = nil
+    }
+
+    deinit {
+        stopPolling()
     }
 }

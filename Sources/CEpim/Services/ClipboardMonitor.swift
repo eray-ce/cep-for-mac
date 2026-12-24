@@ -10,6 +10,9 @@ final class ClipboardMonitor {
     private var lastChangeCount: Int
     private var timer: Timer?
     private var ignoreNextChangeCount: Int?
+    private var isRunning = false
+    private var sleepObserver: NSObjectProtocol?
+    private var wakeObserver: NSObjectProtocol?
 
     /// CEpim kendi kopyalamasını yaparken pano döngüsüne girmemek için özel işaretçi.
     static let internalMarkerType = NSPasteboard.PasteboardType("com.erayce.cepim.internal")
@@ -39,14 +42,46 @@ final class ClipboardMonitor {
 
     func start() {
         stop()
+        isRunning = true
         lastChangeCount = pasteboard.changeCount
-        timer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { [weak self] _ in
-            self?.pollPasteboard()
+        scheduleTimer()
+
+        let nc = NSWorkspace.shared.notificationCenter
+        sleepObserver = nc.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.invalidateTimer()
         }
-        timer?.tolerance = 0.1
+        wakeObserver = nc.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self = self, self.isRunning else { return }
+            self.lastChangeCount = self.pasteboard.changeCount
+            self.scheduleTimer()
+        }
     }
 
     func stop() {
+        isRunning = false
+        invalidateTimer()
+
+        let nc = NSWorkspace.shared.notificationCenter
+        if let obs = sleepObserver {
+            nc.removeObserver(obs)
+            sleepObserver = nil
+        }
+        if let obs = wakeObserver {
+            nc.removeObserver(obs)
+            wakeObserver = nil
+        }
+    }
+
+    private func scheduleTimer() {
+        invalidateTimer()
+        let t = Timer.scheduledTimer(withTimeInterval: 0.65, repeats: true) { [weak self] _ in
+            self?.pollPasteboard()
+        }
+        t.tolerance = 0.25
+        timer = t
+    }
+
+    private func invalidateTimer() {
         timer?.invalidate()
         timer = nil
     }

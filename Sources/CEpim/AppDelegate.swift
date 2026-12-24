@@ -12,6 +12,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var statusItem: NSStatusItem?
     private var panel: FloatingPanel?
     private var launcherPanel: FloatingPanel?
+    private var translatePanel: FloatingPanel?
+    private var translateHosting: NSHostingView<TranslateBubbleView>?
     private var dockPanel: FloatingPanel?
     private var dockPinsPanel: FloatingPanel?
     private let dockPinsState = DockPinsState()
@@ -24,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var launchAtLoginMenuItem: NSMenuItem?
 
     private let hotCornerMonitor = HotCornerMonitor()
+    private let hoverTranslateMonitor = HoverTranslateMonitor()
     private var outsideClickMonitor: Any?
 
     // Uygulama Başlatıcı animasyon durumu
@@ -61,18 +64,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         AppSettings.shared.onSettingsChanged = { [weak self] in
             self?.hotCornerMonitor.start()
+            self?.hoverTranslateMonitor.restart()
             self?.refreshMenuTitles()
         }
 
         setupStatusBar()
         setupPanel()
         setupLauncherPanel()
+        setupTranslatePanel()
         setupDockPanels()
         registerMainHotKey()
         registerLauncherHotKey()
         syncPinGlobalHotKeys()
         setupHotCorner()
         setupSnippets()
+        setupHoverTranslate()
         setupOutsideClickMonitor()
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
@@ -83,6 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         HotKeyManager.shared.unregisterAll()
         hotCornerMonitor.stop()
+        hoverTranslateMonitor.stop()
         SnippetExpander.shared.stop()
         dockHoverTimer?.invalidate()
         dragReleaseTimer?.invalidate()
@@ -399,6 +406,127 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ClipboardStore.shared.snippets
         }
         SnippetExpander.shared.start()
+    }
+
+    // MARK: - Anlık Hover Çeviri Baloncuğu (⌥ + ⌘ 220ms Hold)
+    private func setupTranslatePanel() {
+        let initialRect = NSRect(x: 0, y: 0, width: 336, height: 80)
+        let tPanel = FloatingPanel(contentRect: initialRect)
+        tPanel.allowOffscreenPosition = true
+        tPanel.isMovableByWindowBackground = false
+        tPanel.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 2)
+        tPanel.hasShadow = false
+        tPanel.ignoresMouseEvents = false
+
+        let view = TranslateBubbleView(
+            state: HoverTranslationState.shared,
+            onToggleDirection: {
+                AppSettings.shared.toggleTranslateDirection()
+                self.hoverTranslateMonitor.retranslateCurrent()
+            },
+            onCopy: {
+                self.hoverTranslateMonitor.copyCurrentTranslation()
+            },
+            onRequestScreenPermission: { [weak self] in
+                self?.hideTranslateBubble()
+                ScreenTextReader.requestScreenRecordingPermission()
+            }
+        )
+        let hosting = NSHostingView(rootView: view)
+        hosting.frame = initialRect
+        tPanel.contentView = hosting
+        self.translateHosting = hosting
+        self.translatePanel = tPanel
+    }
+
+    private func setupHoverTranslate() {
+        hoverTranslateMonitor.isPointerInsideBubble = { [weak self] in
+            guard let tPanel = self?.translatePanel, tPanel.isVisible else { return false }
+            return tPanel.frame.insetBy(dx: -8, dy: -8).contains(NSEvent.mouseLocation)
+        }
+        hoverTranslateMonitor.onShowAtPoint = { [weak self] mouse in
+            self?.showTranslateBubble(near: mouse)
+        }
+        hoverTranslateMonitor.onLayoutUpdated = { [weak self] mouse in
+            self?.repositionTranslateBubble(near: mouse)
+        }
+        hoverTranslateMonitor.onHide = { [weak self] in
+            self?.hideTranslateBubble()
+        }
+        hoverTranslateMonitor.start()
+    }
+
+    private func showTranslateBubble(near mouse: NSPoint) {
+        guard let tPanel = translatePanel else { return }
+        repositionTranslateBubble(near: mouse)
+        if !tPanel.isVisible {
+            tPanel.alphaValue = 0.0
+            tPanel.orderFrontRegardless()
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.14
+                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                tPanel.animator().alphaValue = 1.0
+            }
+        } else {
+            tPanel.alphaValue = 1.0
+        }
+    }
+
+    private func repositionTranslateBubble(near mouse: NSPoint) {
+        guard let tPanel = translatePanel, let hosting = translateHosting else { return }
+        DispatchQueue.main.async {
+            let width: CGFloat = 336
+            hosting.frame = NSRect(x: 0, y: 0, width: width, height: 600)
+            hosting.layoutSubtreeIfNeeded()
+            let fit = hosting.fittingSize
+            let height = min(max(ceil(fit.height), 64), 340)
+
+            let activeScreen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
+            let visibleFrame = activeScreen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+
+            // Fare halihazırda baloncuğun üzerindeyse (ör. EN⇄TR tıklayınca) üst kenarı koruyarak sabit tut
+            if tPanel.isVisible && tPanel.frame.insetBy(dx: -8, dy: -8).contains(NSEvent.mouseLocation) {
+                let cur = tPanel.frame
+                let minX = visibleFrame.minX + 10
+                let maxX = visibleFrame.maxX - width - 10
+                let x = round(min(max(cur.origin.x, minX), max(minX, maxX)))
+                let y = round(min(max(cur.maxY - height, visibleFrame.minY + 8), visibleFrame.maxY - height - 8))
+                hosting.frame = NSRect(x: 0, y: 0, width: width, height: height)
+                tPanel.setFrame(NSRect(x: x, y: y, width: width, height: height), display: true)
+                return
+            }
+
+            let minX = visibleFrame.minX + 10
+            let maxX = visibleFrame.maxX - width - 10
+            let x = round(min(max(mouse.x - (width / 2.0), minX), max(minX, maxX)))
+
+            // Kelimenin üstünü kapatmamak için imleçten 34pt yukarıda (taşarsa 34pt aşağıda) aç
+            var y = round(mouse.y + 34)
+            if y + height > visibleFrame.maxY - 8 {
+                y = round(mouse.y - height - 34)
+            }
+            if y < visibleFrame.minY + 8 {
+                y = round(visibleFrame.minY + 8)
+            }
+
+            let targetFrame = NSRect(x: x, y: y, width: width, height: height)
+            hosting.frame = NSRect(x: 0, y: 0, width: width, height: height)
+            tPanel.setFrame(targetFrame, display: true)
+        }
+    }
+
+    private func hideTranslateBubble() {
+        guard let tPanel = translatePanel, tPanel.isVisible else { return }
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.12
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            tPanel.animator().alphaValue = 0.0
+        }, completionHandler: { [weak tPanel] in
+            if tPanel?.alphaValue == 0.0 {
+                tPanel?.orderOut(nil)
+                tPanel?.alphaValue = 1.0
+            }
+        })
     }
 
     private func setupHotCorner() {

@@ -45,6 +45,68 @@ enum HotCornerPosition: String, CaseIterable, Identifiable {
     }
 }
 
+/// Anlık çeviri yönü (baloncuktan ve Ayarlar'dan tek tıkla değiştirilebilir).
+enum TranslateDirection: String, CaseIterable, Identifiable, Sendable {
+    case enToTr = "enToTr"
+    case trToEn = "trToEn"
+
+    var id: String { rawValue }
+
+    var sourceLang: String {
+        switch self {
+        case .enToTr: return "en"
+        case .trToEn: return "tr"
+        }
+    }
+
+    var targetLang: String {
+        switch self {
+        case .enToTr: return "tr"
+        case .trToEn: return "en"
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .enToTr: return "EN → TR"
+        case .trToEn: return "TR → EN"
+        }
+    }
+
+    var swapped: TranslateDirection {
+        self == .enToTr ? .trToEn : .enToTr
+    }
+}
+
+/// Anlık hover çeviriyi tetikleyen basılı tutma (220 ms) tuş kombinasyonu.
+enum TranslateTriggerModifier: String, CaseIterable, Identifiable {
+    case optionCommand = "optionCommand"
+    case optionShift = "optionShift"
+    case controlShift = "controlShift"
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .optionCommand: return "⌥ + ⌘"
+        case .optionShift: return "⌥ + ⇧"
+        case .controlShift: return "⌃ + ⇧"
+        }
+    }
+
+    func matches(_ rawFlags: NSEvent.ModifierFlags) -> Bool {
+        let relevant = rawFlags.intersection([.command, .shift, .option, .control])
+        switch self {
+        case .optionCommand:
+            return relevant == [.option, .command]
+        case .optionShift:
+            return relevant == [.option, .shift]
+        case .controlShift:
+            return relevant == [.control, .shift]
+        }
+    }
+}
+
 /// CEpim'in kullanıcı tercihlerini (ana açılış kısayolu, 4 köşe Dock barı ayarı) UserDefaults ile kalıcı yönetir.
 final class AppSettings: ObservableObject {
     static let shared = AppSettings()
@@ -57,6 +119,10 @@ final class AppSettings: ObservableObject {
     private static let launcherModifiersKey = "cepim.hotkey.launcher.modifiers"
     private static let defaultsVersionKey = "cepim.hotkey.defaultsVersion"
     private static let currentDefaultsVersion = 2
+    private static let translateEnabledKey = "cepim.translate.enabled"
+    private static let translateOcrEnabledKey = "cepim.translate.ocrEnabled"
+    private static let translateTriggerKey = "cepim.translate.trigger"
+    private static let translateDirectionKey = "cepim.translate.direction"
 
     @Published var hotCornerPosition: HotCornerPosition {
         didSet {
@@ -90,6 +156,33 @@ final class AppSettings: ObservableObject {
         didSet {
             UserDefaults.standard.set(launcherHotKeyModifiers, forKey: Self.launcherModifiersKey)
             onLauncherHotKeyChanged?()
+        }
+    }
+
+    @Published var hoverTranslateEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(hoverTranslateEnabled, forKey: Self.translateEnabledKey)
+            onSettingsChanged?()
+        }
+    }
+
+    @Published var translateOcrEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(translateOcrEnabled, forKey: Self.translateOcrEnabledKey)
+            onSettingsChanged?()
+        }
+    }
+
+    @Published var translateTrigger: TranslateTriggerModifier {
+        didSet {
+            UserDefaults.standard.set(translateTrigger.rawValue, forKey: Self.translateTriggerKey)
+            onSettingsChanged?()
+        }
+    }
+
+    @Published var translateDirection: TranslateDirection {
+        didSet {
+            UserDefaults.standard.set(translateDirection.rawValue, forKey: Self.translateDirectionKey)
         }
     }
 
@@ -150,6 +243,35 @@ final class AppSettings: ObservableObject {
                 self.launcherHotKeyModifiers = cmdKey
             }
         }
+
+        // Anlık çeviri ayarları
+        if UserDefaults.standard.object(forKey: Self.translateEnabledKey) != nil {
+            self.hoverTranslateEnabled = UserDefaults.standard.bool(forKey: Self.translateEnabledKey)
+        } else {
+            self.hoverTranslateEnabled = true
+        }
+        if UserDefaults.standard.object(forKey: Self.translateOcrEnabledKey) != nil {
+            self.translateOcrEnabled = UserDefaults.standard.bool(forKey: Self.translateOcrEnabledKey)
+        } else {
+            self.translateOcrEnabled = true
+        }
+        if let rawTrigger = UserDefaults.standard.string(forKey: Self.translateTriggerKey),
+           let parsedTrigger = TranslateTriggerModifier(rawValue: rawTrigger) {
+            self.translateTrigger = parsedTrigger
+        } else {
+            self.translateTrigger = .optionCommand
+            UserDefaults.standard.set(TranslateTriggerModifier.optionCommand.rawValue, forKey: Self.translateTriggerKey)
+        }
+        if let rawDir = UserDefaults.standard.string(forKey: Self.translateDirectionKey),
+           let parsedDir = TranslateDirection(rawValue: rawDir) {
+            self.translateDirection = parsedDir
+        } else {
+            self.translateDirection = .enToTr
+        }
+    }
+
+    func toggleTranslateDirection() {
+        translateDirection = translateDirection.swapped
     }
 
     func updateMainHotKey(keyCode: Int, modifiers: Int) {
